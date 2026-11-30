@@ -42,9 +42,9 @@ dotnet test tests/Ibada.Tests/Ibada.Tests.csproj -c Release
 dotnet run --project src/Ibada.App/Ibada.App.csproj -c Release
 ```
 
-### Publish Standalone Release Binary
+### Publish Standalone Single-File Binary
 ```powershell
-dotnet publish src/Ibada.App/Ibada.App.csproj -c Release -r win-x64 --self-contained false -o publish
+dotnet publish src/Ibada.App/Ibada.App.csproj -c Release -r win-x64 -o publish
 .\publish\3ibada.exe
 ```
 

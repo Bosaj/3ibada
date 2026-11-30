@@ -11,7 +11,13 @@ namespace Ibada.App;
 
 public partial class App : Application
 {
+    private const string MutexName = @"Local\IbadaSalatCompanionSingleton_v2";
+    private const string ActivateEventName = @"Local\IbadaSalatActivateStudio_v2";
+
     private Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _activateEvent;
+    private CancellationTokenSource? _ipcCts;
+
     private AppCoordinator? _coordinator;
     private TaskbarWidgetWindow? _taskbarWidget;
     private TaskbarFlyoutWindow? _flyoutWindow;
@@ -22,11 +28,43 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        _singleInstanceMutex = new Mutex(true, @"Local\IbadaSalatCompanionSingleton_v1", out bool createdNew);
-        if (!createdNew)
+        DispatcherUnhandledException += (_, args) =>
         {
-            Shutdown(0);
-            return;
+            try
+            {
+                var logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "3ibada");
+                Directory.CreateDirectory(logDir);
+                File.AppendAllText(Path.Combine(logDir, "error.log"), $"[{DateTime.Now:O}] {args.Exception}\n\n");
+            }
+            catch { }
+        };
+
+        int capIdx = Array.FindIndex(e.Args, a => string.Equals(a, "--capture-verification", StringComparison.OrdinalIgnoreCase));
+        bool isVerificationRun = capIdx >= 0 && capIdx + 1 < e.Args.Length;
+
+        if (!isVerificationRun)
+        {
+            _singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);
+            if (!createdNew)
+            {
+                // Another instance is already running in background/tray -> signal it to pop open Studio!
+                try
+                {
+                    using var existingEvent = EventWaitHandle.OpenExisting(ActivateEventName);
+                    existingEvent.Set();
+                }
+                catch
+                {
+                    // Ignore if event not ready yet
+                }
+
+                Shutdown(0);
+                return;
+            }
+
+            _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+            _ipcCts = new CancellationTokenSource();
+            StartSingleInstanceListener(_activateEvent, _ipcCts.Token);
         }
 
         _coordinator = new AppCoordinator();
@@ -82,12 +120,60 @@ public partial class App : Application
 
         await _coordinator.InitializeAsync();
 
-        int capIdx = Array.FindIndex(e.Args, a => string.Equals(a, "--capture-verification", StringComparison.OrdinalIgnoreCase));
-        if (capIdx >= 0 && capIdx + 1 < e.Args.Length)
+        if (isVerificationRun)
         {
             await CaptureAllSurfacesForVerificationAsync(e.Args[capIdx + 1]);
             PerformCleanExit();
         }
+    }
+
+    private void StartSingleInstanceListener(EventWaitHandle handle, CancellationToken token)
+    {
+        Task.Run(() =>
+        {
+            var handles = new WaitHandle[] { handle, token.WaitHandle };
+            while (!token.IsCancellationRequested)
+            {
+                int signaled = WaitHandle.WaitAny(handles);
+                if (signaled == 0)
+                {
+                    Dispatcher.BeginInvoke(ShowStudioWindow);
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }, token);
+    }
+
+    public void ShowStudioWindow()
+    {
+        if (_coordinator is null) return;
+
+        if (_studioWindow is null)
+        {
+            _studioWindow = new MainWindow(
+                _coordinator,
+                onTaskbarVisibilityChanged: SyncTaskbarWidgetVisibility,
+                onDesktopVisibilityChanged: SyncDesktopWidgetVisibility,
+                onFullExitRequested: PerformCleanExit);
+            MainWindow = _studioWindow;
+        }
+
+        if (!_studioWindow.IsVisible)
+            _studioWindow.Show();
+
+        if (_studioWindow.WindowState == WindowState.Minimized)
+            _studioWindow.WindowState = WindowState.Normal;
+
+        // Briefly pulse Topmost so Windows foreground lock brings the Studio cleanly to the front
+        _studioWindow.Topmost = true;
+        _studioWindow.Activate();
+        _studioWindow.Topmost = false;
+        _studioWindow.Focus();
+
+        _coordinator.SetInteractiveSurfaceVisible(true);
     }
 
     private async Task CaptureAllSurfacesForVerificationAsync(string outDir)
@@ -102,13 +188,11 @@ public partial class App : Application
         {
             SaveElementPng(_studioWindow, Path.Combine(outDir, "studio_obsidian.png"));
 
-            // Also capture Fès Alabaster light theme
             ThemePaletteManager.ApplyTheme(AppThemeKind.FesAlabaster);
             _studioWindow.RefreshDashboard();
             await Task.Delay(150);
             SaveElementPng(_studioWindow, Path.Combine(outDir, "studio_alabaster.png"));
 
-            // Restore configured theme
             ThemePaletteManager.ApplyTheme(_coordinator.Settings.Theme);
             _studioWindow.RefreshDashboard();
             await Task.Delay(100);
@@ -165,30 +249,6 @@ public partial class App : Application
         enc.Save(fs);
     }
 
-    public void ShowStudioWindow()
-    {
-        if (_coordinator is null) return;
-
-        if (_studioWindow is null)
-        {
-            _studioWindow = new MainWindow(
-                _coordinator,
-                onTaskbarVisibilityChanged: SyncTaskbarWidgetVisibility,
-                onDesktopVisibilityChanged: SyncDesktopWidgetVisibility,
-                onFullExitRequested: PerformCleanExit);
-            MainWindow = _studioWindow;
-        }
-
-        if (!_studioWindow.IsVisible)
-            _studioWindow.Show();
-
-        if (_studioWindow.WindowState == WindowState.Minimized)
-            _studioWindow.WindowState = WindowState.Normal;
-
-        _studioWindow.Activate();
-        _coordinator.SetInteractiveSurfaceVisible(true);
-    }
-
     private void ToggleTaskbarWidget()
     {
         if (_coordinator is null) return;
@@ -236,13 +296,20 @@ public partial class App : Application
 
     private void PerformCleanExit()
     {
+        _ipcCts?.Cancel();
         _flyoutWindow?.Close();
         _taskbarWidget?.Close();
         _desktopWidget?.Close();
         _studioWindow?.ForceClose();
         _coordinator?.Dispose();
-        _singleInstanceMutex?.ReleaseMutex();
-        _singleInstanceMutex?.Dispose();
+        _activateEvent?.Dispose();
+
+        if (_singleInstanceMutex is not null)
+        {
+            try { _singleInstanceMutex.ReleaseMutex(); } catch { }
+            _singleInstanceMutex.Dispose();
+        }
+
         Shutdown(0);
     }
 }
