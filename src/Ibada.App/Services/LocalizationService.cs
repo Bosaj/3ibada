@@ -34,8 +34,8 @@ public static class LocalizationService
     public static string Get(string key, string lang) => (key, NormalizeLang(lang)) switch
     {
         ("NextPrayer", "ar") => "الصلاة القادمة",
-        ("NextPrayer", "fr") => "PROCHAINE PRIÈRE",
-        ("NextPrayer", _) => "NEXT SALAT",
+        ("NextPrayer", "fr") => "Prochaine prière",
+        ("NextPrayer", _) => "Next prayer",
 
         ("Remaining", "ar") => "المتبقي للأذان",
         ("Remaining", "fr") => "Temps restant",
@@ -55,23 +55,23 @@ public static class LocalizationService
 
         ("TabDashboard", "ar") => "اليوم والقبلة",
         ("TabDashboard", "fr") => "Aujourd'hui & Qibla",
-        ("TabDashboard", _) => "Today & Qibla",
+        ("TabDashboard", _) => "Today",
 
         ("TabLocation", "ar") => "المدينة والحساب",
         ("TabLocation", "fr") => "Ville & Méthode",
-        ("TabLocation", _) => "Location & API",
+        ("TabLocation", _) => "Location",
 
         ("TabCalendar", "ar") => "الجدول الشهري",
         ("TabCalendar", "fr") => "Calendrier Mensuel",
-        ("TabCalendar", _) => "Monthly Timetable",
+        ("TabCalendar", _) => "Month",
 
         ("TabWidgets", "ar") => "الأدوات وشاشة القفل",
         ("TabWidgets", "fr") => "Widgets & Écran Verrouillé",
-        ("TabWidgets", _) => "Taskbar & Lock Screen",
+        ("TabWidgets", _) => "Widgets",
 
         ("QiblaTitle", "ar") => "اتجاه القبلة",
-        ("QiblaTitle", "fr") => "DIRECTION QIBLA",
-        ("QiblaTitle", _) => "QIBLA DIRECTION",
+        ("QiblaTitle", "fr") => "Direction de la Qibla",
+        ("QiblaTitle", _) => "Qibla direction",
 
         ("OpenStudio", "ar") => "فتح تطبيق عبادة",
         ("OpenStudio", "fr") => "Ouvrir 3ibada Studio",
@@ -79,7 +79,7 @@ public static class LocalizationService
 
         ("EcoBadge", "ar") => "وضع توفير البطارية نشط · 0% معالج",
         ("EcoBadge", "fr") => "Mode Éco Batterie Actif · 0% CPU",
-        ("EcoBadge", _) => "Zero-Battery Eco Mode · 0% Idle CPU",
+        ("EcoBadge", _) => "Low-power mode",
 
         _ => key
     };
@@ -98,6 +98,21 @@ public static class LocalizationService
 
     public static string FormatTime(TimeOnly time, bool use24Hour) =>
         use24Hour ? time.ToString("HH:mm") : time.ToString("hh:mm tt");
+
+    /// <summary>Human countdown such as "in 5 h 19 min" / "dans 5 h 19 min" / "بعد 5 س 19 د".</summary>
+    public static string Remaining(TimeSpan span, string lang)
+    {
+        if (span < TimeSpan.Zero) span = TimeSpan.Zero;
+        int h = (int)span.TotalHours;
+        int m = span.Minutes;
+        bool lessThanMinute = span.TotalMinutes < 1;
+        return NormalizeLang(lang) switch
+        {
+            "ar" => lessThanMinute ? "بعد أقل من دقيقة" : h > 0 ? $"بعد {h} س {m} د" : $"بعد {m} د",
+            "fr" => lessThanMinute ? "dans moins d'une min" : h > 0 ? $"dans {h} h {m} min" : $"dans {m} min",
+            _ => lessThanMinute ? "in under a minute" : h > 0 ? $"in {h} h {m} min" : $"in {m} min"
+        };
+    }
 
     private static string NormalizeLang(string? lang) =>
         lang?.Trim().ToLowerInvariant() switch

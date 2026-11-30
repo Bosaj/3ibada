@@ -204,7 +204,7 @@ public sealed class AppCoordinator : IDisposable
                 {
                     _lastFiredPreReminderKey = preKey;
                     string pName = LocalizationService.PrayerName(kind, Settings.Language);
-                    string title = $"۞ {pName} in {Settings.PrePrayerReminderMinutes} min";
+                    string title = $"{pName} in {Settings.PrePrayerReminderMinutes} min";
                     string body = $"{Settings.Location.CityName} · Adhan at {pTime:HH:mm}";
                     TrayService.ShowPrayerNotification(title, body);
                     AdhanBannerTriggered?.Invoke(title, body, false);
@@ -217,7 +217,7 @@ public sealed class AppCoordinator : IDisposable
             {
                 _lastFiredAlertKey = alertKey;
                 string pName = LocalizationService.PrayerName(kind, Settings.Language);
-                string title = $"۞ Hayya 'ala-s-Salah · {pName} ({pTime:HH:mm})";
+                string title = $"Hayya 'ala-s-Salah · {pName} ({pTime:HH:mm})";
                 string body = $"حي على الصلاة · {Settings.Location.CityName}";
                 AlertService.PlayAlertSound(Settings.SoundMode, Settings.CustomAdhanFilePath);
                 TrayService.ShowPrayerNotification(title, body);

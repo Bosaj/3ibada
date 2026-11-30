@@ -17,7 +17,11 @@ public partial class AdhanBannerWindow : Window
         BannerTitleText.Text = title;
         BannerBodyText.Text = body;
 
-        SourceInitialized += (_, _) => Win32TaskbarInterop.ApplyToolWindowStyle(this, noActivate: true);
+        SourceInitialized += (_, _) =>
+        {
+            Win32TaskbarInterop.ApplyToolWindowStyle(this, noActivate: true);
+            FluentChrome.Apply(this, Wpf.Ui.Controls.WindowBackdropType.Acrylic);
+        };
         Loaded += (_, _) =>
         {
             var work = SystemParameters.WorkArea;

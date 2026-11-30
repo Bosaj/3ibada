@@ -1,15 +1,21 @@
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Ibada.Core.Models;
-using Ibada.Core.Services;
 using Windows.Storage;
 using Windows.System.UserProfile;
 
 namespace Ibada.App.Services;
 
+/// <summary>
+/// Composites the prayer schedule onto the user's lock screen wallpaper.
+/// Windows draws the clock at top-centre and status icons at the bottom-centre/right, so the schedule lives in the
+/// empty left column as plain typography over a soft scrim (no card, nothing covering system UI).
+/// Re-rendered only when the next prayer changes (6x/day).
+/// </summary>
 public sealed class LockScreenWidgetService
 {
     private readonly string _dataDir;
@@ -29,6 +35,9 @@ public sealed class LockScreenWidgetService
     public string ActiveImagePath => _activeOutputPath;
     public bool HasOriginalBackup => File.Exists(_backupWallpaperPath);
 
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
+
     public void SetCustomBackdropImage(string sourceFilePath)
     {
         if (File.Exists(sourceFilePath))
@@ -44,44 +53,34 @@ public sealed class LockScreenWidgetService
     {
         await EnsureOriginalBackupCapturedAsync();
 
-        var bmp = RenderLockScreenBitmap(
-            width: 1920,
-            height: 1200,
-            today: today,
-            snapshot: snapshot,
-            location: location,
-            placement: placement,
-            lang: lang);
-
+        // Render at the real screen resolution so nothing is rescaled by Windows.
+        int w = Math.Max(1280, GetSystemMetrics(0));
+        int h = Math.Max(720, GetSystemMetrics(1));
+        var bmp = Render(w, h, today, snapshot, location, placement, lang, drawSimulatedSystemUi: false);
         SavePng(bmp, _activeOutputPath);
 
         try
         {
-            var storageFile = await StorageFile.GetFileFromPathAsync(_activeOutputPath);
-            await LockScreen.SetImageFileAsync(storageFile);
-            return (true, _activeOutputPath, "Windows 11 Lock Screen updated with live Salat schedule.");
+            var file = await StorageFile.GetFileFromPathAsync(_activeOutputPath);
+            await LockScreen.SetImageFileAsync(file);
+            return (true, _activeOutputPath, "Lock screen updated.");
         }
         catch (Exception ex)
         {
-            return (false, _activeOutputPath, $"Rendered Lock Screen card ({ex.Message}).");
+            return (false, _activeOutputPath, $"Image saved, but Windows refused it ({ex.Message}).");
         }
     }
 
     public async Task<bool> RestoreOriginalLockScreenAsync()
     {
-        if (!File.Exists(_backupWallpaperPath))
-            return false;
-
+        if (!File.Exists(_backupWallpaperPath)) return false;
         try
         {
-            var storageFile = await StorageFile.GetFileFromPathAsync(_backupWallpaperPath);
-            await LockScreen.SetImageFileAsync(storageFile);
+            var file = await StorageFile.GetFileFromPathAsync(_backupWallpaperPath);
+            await LockScreen.SetImageFileAsync(file);
             return true;
         }
-        catch
-        {
-            return false;
-        }
+        catch { return false; }
     }
 
     public BitmapSource RenderPreviewBitmap(
@@ -92,39 +91,33 @@ public sealed class LockScreenWidgetService
         string lang,
         bool includeSimulatedWindowsClock = true)
     {
-        return RenderLockScreenBitmap(
-            width: 960,
-            height: 600,
-            today: today,
-            snapshot: snapshot,
-            location: location,
-            placement: placement,
-            lang: lang,
-            drawSimulatedClock: includeSimulatedWindowsClock);
+        int sw = Math.Max(1280, GetSystemMetrics(0));
+        int sh = Math.Max(720, GetSystemMetrics(1));
+        int pw = 960;
+        int ph = (int)Math.Round(pw * (double)sh / sw);
+        return Render(pw, ph, today, snapshot, location, placement, lang, includeSimulatedWindowsClock);
     }
 
     private async Task EnsureOriginalBackupCapturedAsync()
     {
-        if (File.Exists(_backupWallpaperPath))
-            return;
-
+        if (File.Exists(_backupWallpaperPath)) return;
         try
         {
             using var winrtStream = LockScreen.GetImageStream();
             if (winrtStream is not null && winrtStream.Size > 0)
             {
-                using var netStream = winrtStream.AsStreamForRead();
+                using var net = winrtStream.AsStreamForRead();
                 using var fs = File.Create(_backupWallpaperPath);
-                await netStream.CopyToAsync(fs);
+                await net.CopyToAsync(fs);
             }
         }
         catch
         {
-            // Windows Spotlight may restrict reading raw stream; architectural Zellige backdrop is used safely
+            // Spotlight can hide the stream; a neutral dark backdrop is used instead.
         }
     }
 
-    private RenderTargetBitmap RenderLockScreenBitmap(
+    private RenderTargetBitmap Render(
         int width,
         int height,
         DailyPrayerSchedule today,
@@ -132,158 +125,80 @@ public sealed class LockScreenWidgetService
         LocationProfile location,
         LockScreenPlacement placement,
         string lang,
-        bool drawSimulatedClock = false)
+        bool drawSimulatedSystemUi)
     {
-        double scale = width / 1920.0;
+        double s = height / 1080.0;
+        bool rtl = LocalizationService.IsRtl(lang);
         var visual = new DrawingVisual();
 
         using (DrawingContext dc = visual.RenderOpen())
         {
-            DrawBackdrop(dc, width, height, scale);
+            DrawBackdrop(dc, width, height);
 
-            if (drawSimulatedClock)
+            // Scrim only where text sits, fading to nothing.
+            bool leftSide = placement != LockScreenPlacement.BottomCenter ? !rtl : false;
+            var scrim = new LinearGradientBrush
             {
-                // Subtle simulated Windows 11 Lock Screen Clock in preview mode only
-                var clockText = CreateText(
-                    DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
-                    92 * scale,
-                    FontWeights.SemiBold,
-                    new SolidColorBrush(Color.FromArgb(225, 248, 250, 252)),
-                    "Segoe UI Variable Display, Segoe UI");
-                dc.DrawText(clockText, new Point((width - clockText.Width) / 2.0, 96 * scale));
+                StartPoint = new Point(leftSide ? 0 : 1, 0),
+                EndPoint = new Point(leftSide ? 1 : 0, 0)
+            };
+            scrim.GradientStops.Add(new GradientStop(Color.FromArgb(150, 0, 0, 0), 0.0));
+            scrim.GradientStops.Add(new GradientStop(Color.FromArgb(70, 0, 0, 0), 0.30));
+            scrim.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.52));
+            dc.DrawRectangle(scrim, null, new Rect(0, 0, width, height));
 
-                var subDate = CreateText(
-                    today.Date.ToDateTime(TimeOnly.MinValue).ToString("dddd, d MMMM yyyy", CultureInfo.InvariantCulture),
-                    21 * scale,
-                    FontWeights.Medium,
-                    new SolidColorBrush(Color.FromArgb(190, 226, 232, 240)),
-                    "Segoe UI Variable Text, Segoe UI");
-                dc.DrawText(subDate, new Point((width - subDate.Width) / 2.0, 204 * scale));
-            }
+            if (drawSimulatedSystemUi)
+                DrawSimulatedSystemUi(dc, width, height, s, today);
 
-            // Salaat First Lock Screen Double-Bezel Card
-            double cardW = 760 * scale;
-            double cardH = 216 * scale;
-            double margin = 56 * scale;
+            var accent = SystemAccentLight();
+            var white = Brushes.White;
+            var white70 = new SolidColorBrush(Color.FromArgb(178, 255, 255, 255)); white70.Freeze();
+            var white45 = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)); white45.Freeze();
+            var hair = new Pen(new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)), Math.Max(1, s)); hair.Freeze();
 
-            double cardX = placement == LockScreenPlacement.BottomCenter
-                ? (width - cardW) / 2.0
-                : width - cardW - margin;
-            double cardY = height - cardH - margin;
+            double colW = 400 * s;
+            double x = rtl ? width - 96 * s - colW : 96 * s;
+            if (placement == LockScreenPlacement.BottomCenter) x = (width - colW) / 2.0;
+            double y = height * 0.44;
 
-            // Outer Double-Bezel Shell
-            var outerRect = new Rect(cardX - 6 * scale, cardY - 6 * scale, cardW + 12 * scale, cardH + 12 * scale);
-            dc.DrawRoundedRectangle(
-                new SolidColorBrush(Color.FromArgb(110, 9, 12, 16)),
-                new Pen(new SolidColorBrush(Color.FromArgb(65, 212, 168, 83)), 1.2 * scale),
-                outerRect,
-                28 * scale,
-                28 * scale);
+            string cityLine = $"{LocalizationService.CityDisplay(location, lang)}  ·  {(rtl ? today.Hijri.FormatArabic() : today.Hijri.FormatLatin())}";
+            dc.DrawText(Text(cityLine, 17 * s, FontWeights.Normal, white70, "Segoe UI Variable Text, Segoe UI", colW, rtl), new Point(x, y));
+            y += 38 * s;
 
-            // Inner Core Glass Surface
-            var innerRect = new Rect(cardX, cardY, cardW, cardH);
-            var cardFill = new LinearGradientBrush(
-                Color.FromArgb(236, 13, 18, 24),
-                Color.FromArgb(244, 9, 13, 18),
-                new Point(0, 0),
-                new Point(0, 1));
-            dc.DrawRoundedRectangle(
-                cardFill,
-                new Pen(new SolidColorBrush(Color.FromArgb(48, 255, 255, 255)), 1.0 * scale),
-                innerRect,
-                22 * scale,
-                22 * scale);
+            string nextCaption = $"{LocalizationService.Get("NextPrayer", lang)} · {LocalizationService.PrayerName(snapshot.NextPrayer, lang)}";
+            dc.DrawText(Text(nextCaption, 22 * s, FontWeights.SemiBold, white, "Segoe UI Variable Display, Segoe UI", colW, rtl), new Point(x, y));
+            y += 34 * s;
 
-            // Header Row: City + Hijri Date + Next Salat Pill
-            string cityLabel = $"{LocalizationService.CityDisplay(location, lang)}  ·  {(LocalizationService.IsRtl(lang) ? today.Hijri.FormatArabic() : today.Hijri.FormatLatin())}";
-            var headerText = CreateText(
-                $"۞  {cityLabel}",
-                16.5 * scale,
-                FontWeights.SemiBold,
-                new SolidColorBrush(Color.FromRgb(212, 168, 83)),
-                "Segoe UI Variable Text, Segoe UI");
-            dc.DrawText(headerText, new Point(cardX + 26 * scale, cardY + 22 * scale));
+            dc.DrawText(Text(snapshot.NextPrayerTime.ToString("HH:mm", CultureInfo.InvariantCulture), 104 * s, FontWeights.Light, white, "Segoe UI Variable Display, Segoe UI", colW, rtl), new Point(x - 4 * s, y - 6 * s));
+            y += 118 * s;
 
-            string nextSummary = $"{LocalizationService.Get("NextPrayer", lang)}: {LocalizationService.PrayerName(snapshot.NextPrayer, lang)} {snapshot.NextPrayerTime:HH:mm}";
-            var nextBadgeText = CreateText(
-                nextSummary,
-                14.5 * scale,
-                FontWeights.Bold,
-                new SolidColorBrush(Color.FromRgb(52, 211, 153)),
-                "Segoe UI Variable Text, Segoe UI");
+            dc.DrawText(Text(LocalizationService.Remaining(snapshot.Remaining, lang), 19 * s, FontWeights.SemiBold, accent, "Segoe UI Variable Text, Segoe UI", colW, rtl), new Point(x, y));
+            y += 52 * s;
 
-            var pillRect = new Rect(
-                cardX + cardW - nextBadgeText.Width - 52 * scale,
-                cardY + 18 * scale,
-                nextBadgeText.Width + 28 * scale,
-                30 * scale);
-            dc.DrawRoundedRectangle(
-                new SolidColorBrush(Color.FromArgb(38, 16, 185, 129)),
-                new Pen(new SolidColorBrush(Color.FromArgb(115, 16, 185, 129)), 1.0 * scale),
-                pillRect,
-                15 * scale,
-                15 * scale);
-            dc.DrawText(nextBadgeText, new Point(pillRect.X + 14 * scale, pillRect.Y + 5 * scale));
-
-            // Hairline divider
-            dc.DrawLine(
-                new Pen(new SolidColorBrush(Color.FromArgb(32, 255, 255, 255)), 1.0 * scale),
-                new Point(cardX + 24 * scale, cardY + 64 * scale),
-                new Point(cardX + cardW - 24 * scale, cardY + 64 * scale));
-
-            // 6-Column Salat Row (Fajr, Chorouq, Dhuhr, Asr, Maghrib, Isha)
-            PrayerKind[] cols = [PrayerKind.Fajr, PrayerKind.Chorouq, PrayerKind.Dhuhr, PrayerKind.Asr, PrayerKind.Maghrib, PrayerKind.Isha];
-            double gridLeft = cardX + 20 * scale;
-            double gridWidth = cardW - 40 * scale;
-            double colW = gridWidth / 6.0;
-
-            for (int i = 0; i < cols.Length; i++)
+            PrayerKind[] rows = [PrayerKind.Fajr, PrayerKind.Chorouq, PrayerKind.Dhuhr, PrayerKind.Asr, PrayerKind.Maghrib, PrayerKind.Isha];
+            double rowH = 38 * s;
+            foreach (var kind in rows)
             {
-                var kind = cols[i];
                 bool isNext = kind == snapshot.NextPrayer;
-                double cx = gridLeft + i * colW;
-                var slotRect = new Rect(cx + 4 * scale, cardY + 78 * scale, colW - 8 * scale, 116 * scale);
+                bool passed = !isNext && today.GetTime(kind) < snapshot.NextPrayerTime && snapshot.NextPrayerDateTime.Date == today.Date.ToDateTime(TimeOnly.MinValue).Date;
+                var brush = isNext ? white : (passed ? white45 : white70);
+                var weight = isNext ? FontWeights.SemiBold : FontWeights.Normal;
+
+                dc.DrawLine(hair, new Point(x, y), new Point(x + colW, y));
 
                 if (isNext)
-                {
-                    var activeGrad = new LinearGradientBrush(
-                        Color.FromArgb(64, 16, 185, 129),
-                        Color.FromArgb(24, 16, 185, 129),
-                        new Point(0, 0),
-                        new Point(0, 1));
-                    dc.DrawRoundedRectangle(
-                        activeGrad,
-                        new Pen(new SolidColorBrush(Color.FromArgb(170, 52, 211, 153)), 1.4 * scale),
-                        slotRect,
-                        16 * scale,
-                        16 * scale);
-                }
-                else
-                {
-                    dc.DrawRoundedRectangle(
-                        new SolidColorBrush(Color.FromArgb(16, 255, 255, 255)),
-                        new Pen(new SolidColorBrush(Color.FromArgb(22, 255, 255, 255)), 1.0 * scale),
-                        slotRect,
-                        14 * scale,
-                        14 * scale);
-                }
+                    dc.DrawRoundedRectangle(accent, null, new Rect(rtl ? x + colW - 4 * s : x, y + 8 * s, 4 * s, rowH - 16 * s), 2 * s, 2 * s);
 
-                var nameTxt = CreateText(
-                    LocalizationService.PrayerName(kind, lang),
-                    14.5 * scale,
-                    isNext ? FontWeights.Bold : FontWeights.Medium,
-                    new SolidColorBrush(isNext ? Color.FromRgb(110, 231, 183) : Color.FromRgb(148, 163, 184)),
-                    "Segoe UI Variable Text, Segoe UI");
-                dc.DrawText(nameTxt, new Point(slotRect.X + (slotRect.Width - nameTxt.Width) / 2.0, slotRect.Y + 22 * scale));
+                var name = Text(LocalizationService.PrayerName(kind, lang), 19 * s, weight, brush, "Segoe UI Variable Text, Segoe UI", colW, rtl);
+                var time = Text(today.GetTime(kind).ToString("HH:mm", CultureInfo.InvariantCulture), 19 * s, weight, brush, "Segoe UI Variable Text, Segoe UI", colW, false);
 
-                var timeTxt = CreateText(
-                    today.GetTime(kind).ToString("HH:mm", CultureInfo.InvariantCulture),
-                    22 * scale,
-                    FontWeights.Bold,
-                    new SolidColorBrush(isNext ? Colors.White : Color.FromRgb(241, 245, 249)),
-                    "Cascadia Mono, Consolas, Segoe UI");
-                dc.DrawText(timeTxt, new Point(slotRect.X + (slotRect.Width - timeTxt.Width) / 2.0, slotRect.Y + 58 * scale));
+                double nameX = rtl ? x + colW - 18 * s - name.Width : x + 18 * s;
+                double timeX = rtl ? x + 4 * s : x + colW - time.Width;
+                dc.DrawText(name, new Point(nameX, y + (rowH - name.Height) / 2.0));
+                dc.DrawText(time, new Point(timeX, y + (rowH - time.Height) / 2.0));
+                y += rowH;
             }
+            dc.DrawLine(hair, new Point(x, y), new Point(x + colW, y));
         }
 
         var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
@@ -292,91 +207,80 @@ public sealed class LockScreenWidgetService
         return rtb;
     }
 
-    private void DrawBackdrop(DrawingContext dc, int width, int height, double scale)
+    /// <summary>Preview only: shows where Windows itself draws things so the safe area is obvious.</summary>
+    private static void DrawSimulatedSystemUi(DrawingContext dc, int width, int height, double s, DailyPrayerSchedule today)
     {
-        string? baseImgPath = File.Exists(_customBackdropPath)
-            ? _customBackdropPath
-            : (File.Exists(_backupWallpaperPath) ? _backupWallpaperPath : null);
+        var clock = Text(DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture), 120 * s, FontWeights.SemiBold,
+            new SolidColorBrush(Color.FromArgb(230, 255, 255, 255)), "Segoe UI Variable Display, Segoe UI", width, false);
+        dc.DrawText(clock, new Point((width - clock.Width) / 2.0, 80 * s));
 
-        if (baseImgPath is not null)
+        var date = Text(today.Date.ToDateTime(TimeOnly.MinValue).ToString("dddd, d MMMM", CultureInfo.InvariantCulture), 24 * s, FontWeights.Normal,
+            new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)), "Segoe UI Variable Text, Segoe UI", width, false);
+        dc.DrawText(date, new Point((width - date.Width) / 2.0, 80 * s + clock.Height - 4 * s));
+
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)), 2 * s);
+        for (int i = 0; i < 3; i++)
+            dc.DrawEllipse(null, pen, new Point(width - (64 + i * 50) * s, height - 52 * s), 11 * s, 11 * s);
+    }
+
+    private void DrawBackdrop(DrawingContext dc, int width, int height)
+    {
+        string? path = File.Exists(_customBackdropPath) ? _customBackdropPath
+            : File.Exists(_backupWallpaperPath) ? _backupWallpaperPath : null;
+
+        if (path is not null)
         {
             try
             {
                 var bi = new BitmapImage();
                 bi.BeginInit();
                 bi.CacheOption = BitmapCacheOption.OnLoad;
-                bi.UriSource = new Uri(baseImgPath, UriKind.Absolute);
+                bi.UriSource = new Uri(path, UriKind.Absolute);
                 bi.EndInit();
                 bi.Freeze();
 
-                // UniformToFill crop
                 double ratio = Math.Max((double)width / bi.PixelWidth, (double)height / bi.PixelHeight);
                 double dw = bi.PixelWidth * ratio;
                 double dh = bi.PixelHeight * ratio;
                 dc.DrawImage(bi, new Rect((width - dw) / 2.0, (height - dh) / 2.0, dw, dh));
                 return;
             }
-            catch
-            {
-                // Fall back to architectural Zellige canvas
-            }
+            catch { /* fall through to neutral backdrop */ }
         }
 
-        // Architectural Moroccan Zellige Obsidian Dusk Backdrop
-        var sky = new LinearGradientBrush(
-            Color.FromRgb(8, 13, 20),
-            Color.FromRgb(14, 24, 32),
-            new Point(0.2, 0.0),
-            new Point(0.8, 1.0));
-        dc.DrawRectangle(sky, null, new Rect(0, 0, width, height));
-
-        // Ambient emerald & Sahara gold glow orbs
-        var emeraldOrb = new RadialGradientBrush(
-            Color.FromArgb(46, 16, 185, 129),
-            Color.FromArgb(0, 16, 185, 129))
-        {
-            Center = new Point(0.78, 0.25),
-            GradientOrigin = new Point(0.78, 0.25),
-            RadiusX = 0.45,
-            RadiusY = 0.45
-        };
-        dc.DrawRectangle(emeraldOrb, null, new Rect(0, 0, width, height));
-
-        var goldOrb = new RadialGradientBrush(
-            Color.FromArgb(36, 212, 168, 83),
-            Color.FromArgb(0, 212, 168, 83))
-        {
-            Center = new Point(0.18, 0.80),
-            GradientOrigin = new Point(0.18, 0.80),
-            RadiusX = 0.42,
-            RadiusY = 0.42
-        };
-        dc.DrawRectangle(goldOrb, null, new Rect(0, 0, width, height));
-
-        // Subtle geometric Zellige Rub el Hizb rings
-        var ringPen = new Pen(new SolidColorBrush(Color.FromArgb(18, 212, 168, 83)), 1.2 * scale);
-        Point center = new(width * 0.5, height * 0.46);
-        dc.DrawEllipse(null, ringPen, center, 320 * scale, 320 * scale);
-        dc.DrawEllipse(null, ringPen, center, 240 * scale, 240 * scale);
+        var bg = new LinearGradientBrush(Color.FromRgb(18, 24, 33), Color.FromRgb(34, 46, 60), 35);
+        dc.DrawRectangle(bg, null, new Rect(0, 0, width, height));
     }
 
-    private static FormattedText CreateText(string text, double size, FontWeight weight, Brush brush, string fontFamily)
+    private static Brush SystemAccentLight()
+    {
+        Color c;
+        try { c = Wpf.Ui.Appearance.ApplicationAccentColorManager.SystemAccent; }
+        catch { c = Color.FromRgb(0x00, 0x78, 0xD4); }
+        var light = Color.FromRgb((byte)(c.R + (255 - c.R) * 0.45), (byte)(c.G + (255 - c.G) * 0.45), (byte)(c.B + (255 - c.B) * 0.45));
+        var b = new SolidColorBrush(light);
+        b.Freeze();
+        return b;
+    }
+
+    private static FormattedText Text(string text, double size, FontWeight weight, Brush brush, string family, double maxWidth, bool rtl)
     {
         return new FormattedText(
             text,
             CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            new Typeface(new FontFamily(fontFamily), FontStyles.Normal, weight, FontStretches.Normal),
+            rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+            new Typeface(new FontFamily(family), FontStyles.Normal, weight, FontStretches.Normal),
             size,
             brush,
-            1.0);
+            1.0)
+        { MaxTextWidth = Math.Max(10, maxWidth), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
     }
 
     private static void SavePng(BitmapSource bitmap, string filePath)
     {
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bitmap));
         using var fs = File.Create(filePath);
-        encoder.Save(fs);
+        enc.Save(fs);
     }
 }

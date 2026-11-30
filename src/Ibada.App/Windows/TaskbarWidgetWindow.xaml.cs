@@ -1,53 +1,57 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
-using System.Windows.Threading;
+using System.Windows.Media;
+using Deskband11Lib.Core;
+using Deskband11Lib.Wpf;
 using Ibada.App.Native;
 using Ibada.App.Services;
-using Ibada.Core.Services;
+using Microsoft.Win32;
 
 namespace Ibada.App.Windows;
 
+/// <summary>
+/// Taskbar widget. Deskband11Lib parents this window to the Windows 11 taskbar and keeps it in the free gap
+/// before the notification area (UI Automation measured), so it can never cover app icons or the tray.
+/// </summary>
 public partial class TaskbarWidgetWindow : Window
 {
     private readonly AppCoordinator _coordinator;
-    private readonly DispatcherTimer _shellWatchTimer;
-    private bool _isDraggingOffset;
-    private Point _dragStartScreen;
-    private int _dragStartOffset;
+    private bool _attached;
+
+    public TaskbarContentHost Host { get; }
 
     public event Action<Rect>? FlyoutToggleRequested;
     public event Action? OpenStudioRequested;
+    public event Action? RecreationRequired;
 
     public TaskbarWidgetWindow(AppCoordinator coordinator)
     {
         InitializeComponent();
         _coordinator = coordinator;
 
-        SourceInitialized += OnSourceInitialized;
-        Loaded += (_, _) =>
+        Host = new TaskbarContentHost(this, (FrameworkElement)Content, new TaskbarContentHostOptions
         {
-            RefreshDisplay();
-            RepositionOnTaskbar();
-        };
+            PreferredWidth = Width,
+            PreferredHeight = 48,
+            Placement = TaskbarContentPlacement.BeforeNotificationArea,
+            AnimateLayoutChanges = false
+        });
+        Host.TaskbarWindowRecreationRequired += (_, _) => RecreationRequired?.Invoke();
 
         _coordinator.StateUpdated += RefreshDisplay;
         _coordinator.ThemeOrLanguageChanged += RefreshDisplay;
-
-        // Lightweight 5-second shell Z-order & fullscreen-game check (0.00% CPU)
-        _shellWatchTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromSeconds(5)
-        };
-        _shellWatchTimer.Tick += (_, _) => MaintainTaskbarPresence();
-        _shellWatchTimer.Start();
+        RefreshDisplay();
     }
 
-    private void OnSourceInitialized(object? sender, EventArgs e)
+    public async Task AttachAndShowAsync()
     {
-        Win32TaskbarInterop.ApplyToolWindowStyle(this, noActivate: true);
-        RepositionOnTaskbar();
+        if (!_attached)
+        {
+            await Host.AttachWhenLayoutReadyAsync();
+            _attached = true;
+        }
+        if (!IsVisible) Show();
     }
 
     public void RefreshDisplay()
@@ -59,127 +63,80 @@ public partial class TaskbarWidgetWindow : Window
         }
 
         var snap = _coordinator.Snapshot;
-        var settings = _coordinator.Settings;
+        var s = _coordinator.Settings;
+        string lang = s.Language;
 
-        PrayerNameText.Text = LocalizationService.PrayerName(snap.NextPrayer, settings.Language);
-        PrayerTimeText.Text = LocalizationService.FormatTime(snap.NextPrayerTime, settings.Use24HourFormat);
-        PrayerTimeText.Visibility = settings.TaskbarCompactMode ? Visibility.Collapsed : Visibility.Visible;
+        // Follow the taskbar (system) theme, not the app theme.
+        bool lightTaskbar = IsTaskbarLight();
+        var fg = new SolidColorBrush(lightTaskbar ? Color.FromRgb(0x1B, 0x1B, 0x1B) : Colors.White);
+        PrayerNameText.Foreground = fg;
+        PrayerTimeText.Foreground = fg;
+        CountdownText.Foreground = fg;
 
-        Width = settings.TaskbarCompactMode ? 172 : 226;
-        CountdownText.Text = PrayerCountdownEngine.FormatCountdown(
-            snap.Remaining,
-            includeSeconds: snap.Remaining.TotalSeconds <= 60);
-
-        ProgressFill.Width = Math.Max(6.0, (Width - 8.0) * snap.ProgressRatio);
-        RepositionOnTaskbar();
+        PrayerNameText.Text = LocalizationService.PrayerName(snap.NextPrayer, lang);
+        PrayerTimeText.Text = LocalizationService.FormatTime(snap.NextPrayerTime, s.Use24HourFormat);
+        PrayerTimeText.Visibility = s.TaskbarCompactMode ? Visibility.Collapsed : Visibility.Visible;
+        CountdownText.Text = LocalizationService.Remaining(snap.Remaining, lang);
+        FlowDirection = LocalizationService.IsRtl(lang) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
     }
 
-    public void RepositionOnTaskbar()
+    private static bool IsTaskbarLight()
     {
-        if (!IsLoaded) return;
-        var (left, top, height) = Win32TaskbarInterop.ComputeTaskbarPillSlot(
-            this,
-            Width,
-            _coordinator.Settings.TaskbarRightOffsetPx);
-
-        Left = left;
-        Top = top;
-        Height = height;
-        Win32TaskbarInterop.AssertTopmostNoActivate(this);
-    }
-
-    private void MaintainTaskbarPresence()
-    {
-        if (!_coordinator.Settings.TaskbarWidgetEnabled)
+        try
         {
-            if (IsVisible) Hide();
-            return;
+            using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return k?.GetValue("SystemUsesLightTheme") is int v && v == 1;
         }
-
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (Win32TaskbarInterop.IsForegroundFullscreenApp(hwnd))
-        {
-            if (IsVisible) Hide();
-            return;
-        }
-
-        if (!IsVisible) Show();
-        RepositionOnTaskbar();
+        catch { return false; }
     }
 
-    private void OnPillLeftClick(object sender, MouseButtonEventArgs e)
+    private void OnRootMouseEnter(object sender, MouseEventArgs e) =>
+        Root.Background = new SolidColorBrush(IsTaskbarLight() ? Color.FromArgb(0x18, 0, 0, 0) : Color.FromArgb(0x1C, 255, 255, 255));
+
+    private void OnRootMouseLeave(object sender, MouseEventArgs e) =>
+        Root.Background = new SolidColorBrush(Color.FromArgb(0x01, 0x80, 0x80, 0x80));
+
+    private void OnRootClick(object sender, MouseButtonEventArgs e)
     {
-        if (_isDraggingOffset)
-        {
-            _isDraggingOffset = false;
-            OuterCapsule.ReleaseMouseCapture();
-            _coordinator.SaveSettings();
-            return;
-        }
-
-        FlyoutToggleRequested?.Invoke(new Rect(Left, Top, Width, Height));
+        FluentChrome.TryGetNativeBounds(this, out var bounds);
+        FlyoutToggleRequested?.Invoke(bounds);
     }
 
-    private void OnPillMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
-        {
-            _isDraggingOffset = true;
-            _dragStartScreen = PointToScreen(e.GetPosition(this));
-            _dragStartOffset = _coordinator.Settings.TaskbarRightOffsetPx;
-            OuterCapsule.CaptureMouse();
-            e.Handled = true;
-        }
-    }
-
-    private void OnPillMouseMove(object sender, MouseEventArgs e)
-    {
-        if (!_isDraggingOffset || e.LeftButton != MouseButtonState.Pressed) return;
-        var currentScreen = PointToScreen(e.GetPosition(this));
-        double deltaX = _dragStartScreen.X - currentScreen.X;
-        _coordinator.Settings.TaskbarRightOffsetPx = Math.Clamp(_dragStartOffset + (int)deltaX, 0, 700);
-        RepositionOnTaskbar();
-    }
-
-    private void OnPillRightClick(object sender, MouseButtonEventArgs e)
+    private void OnRootRightClick(object sender, MouseButtonEventArgs e)
     {
         var menu = new ContextMenu();
-        var openStudio = new MenuItem { Header = "۞  Open 3ibada Studio", FontWeight = FontWeights.SemiBold };
-        openStudio.Click += (_, _) => OpenStudioRequested?.Invoke();
 
-        var compactToggle = new MenuItem
+        var open = new MenuItem { Header = "Open 3ibada" };
+        open.Click += (_, _) => OpenStudioRequested?.Invoke();
+
+        var compact = new MenuItem { Header = "Compact", IsCheckable = true, IsChecked = _coordinator.Settings.TaskbarCompactMode };
+        compact.Click += (_, _) =>
         {
-            Header = "Compact Pill Mode",
-            IsCheckable = true,
-            IsChecked = _coordinator.Settings.TaskbarCompactMode
-        };
-        compactToggle.Click += (_, _) =>
-        {
-            _coordinator.Settings.TaskbarCompactMode = compactToggle.IsChecked;
+            _coordinator.Settings.TaskbarCompactMode = compact.IsChecked;
             _coordinator.SaveSettings();
             RefreshDisplay();
         };
 
-        var hideItem = new MenuItem { Header = "Hide Taskbar Pill (Re-enable in Tray/Studio)" };
-        hideItem.Click += (_, _) =>
+        var hide = new MenuItem { Header = "Hide from taskbar" };
+        hide.Click += (_, _) =>
         {
             _coordinator.Settings.TaskbarWidgetEnabled = false;
             _coordinator.SaveSettings();
             Hide();
         };
 
-        menu.Items.Add(openStudio);
+        menu.Items.Add(open);
+        menu.Items.Add(compact);
         menu.Items.Add(new Separator());
-        menu.Items.Add(compactToggle);
-        menu.Items.Add(hideItem);
+        menu.Items.Add(hide);
         menu.IsOpen = true;
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _shellWatchTimer.Stop();
         _coordinator.StateUpdated -= RefreshDisplay;
         _coordinator.ThemeOrLanguageChanged -= RefreshDisplay;
+        try { Host.Dispose(); } catch { }
         base.OnClosed(e);
     }
 }

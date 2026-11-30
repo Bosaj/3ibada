@@ -3,6 +3,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Ibada.App.Native;
 using Ibada.App.Services;
 using Ibada.App.Windows;
 using Ibada.Core.Models;
@@ -23,6 +24,7 @@ public partial class App : Application
     private TaskbarFlyoutWindow? _flyoutWindow;
     private DesktopWidgetWindow? _desktopWidget;
     private MainWindow? _studioWindow;
+    private bool _creatingTaskbarWidget;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -47,17 +49,12 @@ public partial class App : Application
             _singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);
             if (!createdNew)
             {
-                // Another instance is already running in background/tray -> signal it to pop open Studio!
                 try
                 {
-                    using var existingEvent = EventWaitHandle.OpenExisting(ActivateEventName);
-                    existingEvent.Set();
+                    using var existing = EventWaitHandle.OpenExisting(ActivateEventName);
+                    existing.Set();
                 }
-                catch
-                {
-                    // Ignore if event not ready yet
-                }
-
+                catch { }
                 Shutdown(0);
                 return;
             }
@@ -70,7 +67,6 @@ public partial class App : Application
         _coordinator = new AppCoordinator();
         ThemePaletteManager.ApplyTheme(_coordinator.Settings.Theme);
 
-        // Wire System Tray events
         _coordinator.TrayService.OpenStudioRequested += ShowStudioWindow;
         _coordinator.TrayService.ToggleTaskbarWidgetRequested += ToggleTaskbarWidget;
         _coordinator.TrayService.ToggleDesktopWidgetRequested += ToggleDesktopWidget;
@@ -79,31 +75,12 @@ public partial class App : Application
 
         _coordinator.AdhanBannerTriggered += (title, body, _) =>
         {
-            Dispatcher.BeginInvoke(() =>
-            {
-                var banner = new AdhanBannerWindow(_coordinator, title, body);
-                banner.Show();
-            });
+            Dispatcher.BeginInvoke(() => new AdhanBannerWindow(_coordinator, title, body).Show());
         };
 
-        // Initialize Taskbar Pill & Flyout
         _flyoutWindow = new TaskbarFlyoutWindow(_coordinator);
         _flyoutWindow.OpenStudioRequested += ShowStudioWindow;
 
-        _taskbarWidget = new TaskbarWidgetWindow(_coordinator);
-        _taskbarWidget.OpenStudioRequested += ShowStudioWindow;
-        _taskbarWidget.FlyoutToggleRequested += bounds =>
-        {
-            if (_flyoutWindow.IsVisible)
-                _flyoutWindow.HideFlyout();
-            else
-                _flyoutWindow.ShowAbovePill(bounds);
-        };
-
-        if (_coordinator.Settings.TaskbarWidgetEnabled)
-            _taskbarWidget.Show();
-
-        // Initialize Desktop Floating Widget
         _desktopWidget = new DesktopWidgetWindow(_coordinator);
         _desktopWidget.OpenStudioRequested += ShowStudioWindow;
         if (_coordinator.Settings.DesktopWidgetEnabled)
@@ -114,9 +91,10 @@ public partial class App : Application
             string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
 
         if (!startInBackground)
-        {
             ShowStudioWindow();
-        }
+
+        if (_coordinator.Settings.TaskbarWidgetEnabled)
+            await EnsureTaskbarWidgetAsync();
 
         await _coordinator.InitializeAsync();
 
@@ -127,6 +105,60 @@ public partial class App : Application
         }
     }
 
+    private async Task EnsureTaskbarWidgetAsync()
+    {
+        if (_coordinator is null || _creatingTaskbarWidget) return;
+
+        if (_taskbarWidget is not null)
+        {
+            await _taskbarWidget.AttachAndShowAsync();
+            _taskbarWidget.RefreshDisplay();
+            return;
+        }
+
+        _creatingTaskbarWidget = true;
+        try
+        {
+            var widget = new TaskbarWidgetWindow(_coordinator);
+            widget.OpenStudioRequested += ShowStudioWindow;
+            widget.FlyoutToggleRequested += bounds =>
+            {
+                if (_flyoutWindow is null) return;
+                if (_flyoutWindow.IsVisible) _flyoutWindow.HideFlyout();
+                else _flyoutWindow.ShowAbovePill(bounds);
+            };
+
+            // Explorer restart, monitor change or DPI change destroys the hosted window: rebuild it.
+            widget.RecreationRequired += async () =>
+            {
+                var old = _taskbarWidget;
+                _taskbarWidget = null;
+                try { old?.Close(); } catch { }
+                await Task.Delay(1000);
+                if (_coordinator?.Settings.TaskbarWidgetEnabled == true)
+                    await EnsureTaskbarWidgetAsync();
+            };
+
+            _taskbarWidget = widget;
+            await widget.AttachAndShowAsync();
+        }
+        catch (Exception ex)
+        {
+            _taskbarWidget = null;
+            try
+            {
+                var logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "3ibada");
+                Directory.CreateDirectory(logDir);
+                File.AppendAllText(Path.Combine(logDir, "error.log"), $"[{DateTime.Now:O}] taskbar attach failed: {ex}\n\n");
+            }
+            catch { }
+        }
+        finally
+        {
+            _creatingTaskbarWidget = false;
+        }
+    }
+
     private void StartSingleInstanceListener(EventWaitHandle handle, CancellationToken token)
     {
         Task.Run(() =>
@@ -134,15 +166,10 @@ public partial class App : Application
             var handles = new WaitHandle[] { handle, token.WaitHandle };
             while (!token.IsCancellationRequested)
             {
-                int signaled = WaitHandle.WaitAny(handles);
-                if (signaled == 0)
-                {
+                if (WaitHandle.WaitAny(handles) == 0)
                     Dispatcher.BeginInvoke(ShowStudioWindow);
-                }
                 else
-                {
                     break;
-                }
             }
         }, token);
     }
@@ -167,7 +194,6 @@ public partial class App : Application
         if (_studioWindow.WindowState == WindowState.Minimized)
             _studioWindow.WindowState = WindowState.Normal;
 
-        // Briefly pulse Topmost so Windows foreground lock brings the Studio cleanly to the front
         _studioWindow.Topmost = true;
         _studioWindow.Activate();
         _studioWindow.Topmost = false;
@@ -182,34 +208,43 @@ public partial class App : Application
         if (_coordinator is null) return;
 
         ShowStudioWindow();
-        await Task.Delay(500);
+        await Task.Delay(1200);
 
         if (_studioWindow is not null)
         {
-            SaveElementPng(_studioWindow, Path.Combine(outDir, "studio_obsidian.png"));
+            FluentChrome.CaptureWindow(_studioWindow, Path.Combine(outDir, "studio_dark.png"));
 
+            string[] tabs = ["location", "calendar", "widgets"];
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                _studioWindow.SelectTab(i + 1);
+                await Task.Delay(700);
+                FluentChrome.CaptureWindow(_studioWindow, Path.Combine(outDir, $"studio_{tabs[i]}_dark.png"));
+            }
+
+            _studioWindow.SelectTab(0);
             ThemePaletteManager.ApplyTheme(AppThemeKind.FesAlabaster);
             _studioWindow.RefreshDashboard();
-            await Task.Delay(150);
-            SaveElementPng(_studioWindow, Path.Combine(outDir, "studio_alabaster.png"));
+            await Task.Delay(900);
+            FluentChrome.CaptureWindow(_studioWindow, Path.Combine(outDir, "studio_light.png"));
 
             ThemePaletteManager.ApplyTheme(_coordinator.Settings.Theme);
             _studioWindow.RefreshDashboard();
-            await Task.Delay(100);
+            await Task.Delay(500);
         }
 
-        if (_taskbarWidget is not null)
+        if (_coordinator.Settings.TaskbarWidgetEnabled)
         {
-            if (!_taskbarWidget.IsVisible) _taskbarWidget.Show();
-            _taskbarWidget.RefreshDisplay();
-            await Task.Delay(100);
-            SaveElementPng(_taskbarWidget, Path.Combine(outDir, "taskbar_pill.png"));
+            await EnsureTaskbarWidgetAsync();
+            await Task.Delay(1800);
+            FluentChrome.CaptureTaskbarStrip(Path.Combine(outDir, "taskbar_strip.png"));
 
-            if (_flyoutWindow is not null)
+            if (_taskbarWidget is not null && _flyoutWindow is not null)
             {
-                _flyoutWindow.ShowAbovePill(new Rect(_taskbarWidget.Left, _taskbarWidget.Top, _taskbarWidget.Width, _taskbarWidget.Height));
-                await Task.Delay(250);
-                SaveElementPng(_flyoutWindow, Path.Combine(outDir, "taskbar_flyout.png"));
+                FluentChrome.TryGetNativeBounds(_taskbarWidget, out var b);
+                _flyoutWindow.ShowAbovePill(b);
+                await Task.Delay(700);
+                FluentChrome.CaptureWindow(_flyoutWindow, Path.Combine(outDir, "taskbar_flyout.png"), 6);
                 _flyoutWindow.HideFlyout();
             }
         }
@@ -218,8 +253,8 @@ public partial class App : Application
         {
             if (!_desktopWidget.IsVisible) _desktopWidget.Show();
             _desktopWidget.RefreshWidget();
-            await Task.Delay(100);
-            SaveElementPng(_desktopWidget, Path.Combine(outDir, "desktop_widget.png"));
+            await Task.Delay(700);
+            FluentChrome.CaptureWindow(_desktopWidget, Path.Combine(outDir, "desktop_widget.png"), 6);
         }
 
         var lockPreview = _coordinator.LockScreenService.RenderPreviewBitmap(
@@ -233,19 +268,6 @@ public partial class App : Application
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(lockPreview));
         using var fs = File.Create(Path.Combine(outDir, "lockscreen_preview.png"));
-        enc.Save(fs);
-    }
-
-    private static void SaveElementPng(Window window, string filePath)
-    {
-        window.UpdateLayout();
-        int w = Math.Max(1, (int)Math.Ceiling(window.ActualWidth));
-        int h = Math.Max(1, (int)Math.Ceiling(window.ActualHeight));
-        var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
-        rtb.Render(window);
-        var enc = new PngBitmapEncoder();
-        enc.Frames.Add(BitmapFrame.Create(rtb));
-        using var fs = File.Create(filePath);
         enc.Save(fs);
     }
 
@@ -265,18 +287,13 @@ public partial class App : Application
         SyncDesktopWidgetVisibility();
     }
 
-    private void SyncTaskbarWidgetVisibility()
+    private async void SyncTaskbarWidgetVisibility()
     {
-        if (_coordinator is null || _taskbarWidget is null) return;
+        if (_coordinator is null) return;
         if (_coordinator.Settings.TaskbarWidgetEnabled)
-        {
-            if (!_taskbarWidget.IsVisible) _taskbarWidget.Show();
-            _taskbarWidget.RefreshDisplay();
-        }
+            await EnsureTaskbarWidgetAsync();
         else
-        {
-            _taskbarWidget.Hide();
-        }
+            _taskbarWidget?.Hide();
     }
 
     private void SyncDesktopWidgetVisibility()

@@ -12,10 +12,11 @@ using Ibada.Core.Models;
 using Ibada.Core.Providers;
 using Ibada.Core.Services;
 using Microsoft.Win32;
+using FluentWindow = Wpf.Ui.Controls.FluentWindow;
 
 namespace Ibada.App.Windows;
 
-public partial class MainWindow : Window
+public partial class MainWindow : FluentWindow
 {
     private readonly AppCoordinator _coordinator;
     private readonly Action _onTaskbarVisibilityChanged;
@@ -61,6 +62,12 @@ public partial class MainWindow : Window
             RefreshDashboard();
             RefreshLockScreenPreview();
         };
+    }
+
+    public void SelectTab(int index)
+    {
+        var radios = new[] { NavTodayRadio, NavLocationRadio, NavCalendarRadio, NavWidgetsRadio };
+        if (index >= 0 && index < radios.Length) radios[index].IsChecked = true;
     }
 
     public void ForceClose()
@@ -113,7 +120,7 @@ public partial class MainWindow : Window
         var s = _coordinator.Settings;
 
         LangCycleBtn.Content = s.Language.ToUpperInvariant();
-        ThemeToggleBtn.Content = s.Theme == AppThemeKind.ZelligeObsidian ? "☀" : "☾";
+        ThemeToggleBtn.Content = s.Theme == AppThemeKind.ZelligeObsidian ? "\uE706" : "\uE708";
 
         QuickTaskbarCheck.IsChecked = s.TaskbarWidgetEnabled;
         QuickDesktopCheck.IsChecked = s.DesktopWidgetEnabled;
@@ -185,14 +192,14 @@ public partial class MainWindow : Window
 
         string cityDisp = LocalizationService.CityDisplay(s.Location, lang);
         string srcDisp = LocalizationService.SourceBadge(today.Source, lang);
-        HeaderSubtitleText.Text = $"{cityDisp} · {srcDisp}";
-        FooterSourceText.Text = $"۞ {srcDisp} · {s.Location.Latitude:F2}°, {s.Location.Longitude:F2}°";
+        HeaderSubtitleText.Text = cityDisp;
+        FooterSourceText.Text = srcDisp;
 
-        StudioNextEyebrow.Text = $"۞  {LocalizationService.Get("NextPrayer", lang)}";
+        StudioNextEyebrow.Text = $"{LocalizationService.Get("NextPrayer", lang)}";
         StudioHijriBadgeText.Text = LocalizationService.IsRtl(lang) ? today.Hijri.FormatArabic() : today.Hijri.FormatLatin();
         StudioNextPrayerTitle.Text = LocalizationService.PrayerName(snap.NextPrayer, lang);
         StudioNextPrayerTimeSub.Text = $"{LocalizationService.FormatTime(snap.NextPrayerTime, s.Use24HourFormat)} · {cityDisp}";
-        StudioBigCountdownText.Text = PrayerCountdownEngine.FormatCountdown(snap.Remaining, includeSeconds: true);
+        StudioBigCountdownText.Text = PrayerCountdownEngine.FormatCountdown(snap.Remaining, includeSeconds: true).TrimStart('-');
         StudioRemainingCaption.Text = LocalizationService.Get("Remaining", lang);
         StudioHeroProgressBar.Width = Math.Max(12.0, 480.0 * snap.ProgressRatio);
 
@@ -207,7 +214,7 @@ public partial class MainWindow : Window
         ActiveCoordsText.Text = $"{s.Location.Latitude:F4}°, {s.Location.Longitude:F4}° · {s.Location.CountryName}";
         ActiveDataSourceText.Text = srcDisp;
 
-        EcoTelemetryText.Text = $"⚡ {_coordinator.GetWorkingSetMegabytes():F1} MB RAM · {_coordinator.ActiveTimerModeLabel}";
+        EcoTelemetryText.Text = $"{_coordinator.GetWorkingSetMegabytes():F0} MB · {_coordinator.ActiveTimerModeLabel}";
 
         RenderDailyRows(today, snap, s, lang);
     }
@@ -251,7 +258,7 @@ public partial class MainWindow : Window
             var leftStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             leftStack.Children.Add(new TextBlock
             {
-                Text = isNext ? $"۞  {LocalizationService.PrayerName(kind, lang)}" : LocalizationService.PrayerName(kind, lang),
+                Text = isNext ? $"{LocalizationService.PrayerName(kind, lang)}" : LocalizationService.PrayerName(kind, lang),
                 Foreground = isNext ? emerald : primaryText,
                 FontWeight = isNext ? FontWeights.Bold : FontWeights.SemiBold,
                 FontSize = 14,
@@ -296,7 +303,7 @@ public partial class MainWindow : Window
             // Alert Bell Toggle
             var bellBtn = new Button
             {
-                Content = alertOn ? "🔔" : "🔕",
+                Content = alertOn ? "\uE7ED" : "\uEA8F", FontFamily = (FontFamily)Application.Current.Resources["IconFont"],
                 Style = (Style)Application.Current.Resources["SubtlePillButtonStyle"],
                 Padding = new Thickness(9, 3, 9, 3),
                 FontSize = 11.5,
@@ -390,7 +397,7 @@ public partial class MainWindow : Window
 
                 var regionTxt = new TextBlock
                 {
-                    Text = active ? $"✓ Active · {city.Region}" : city.Region,
+                    Text = active ? $"Active · {city.Region}" : city.Region,
                     Foreground = active ? emerald : secondaryText,
                     FontSize = 11.5,
                     VerticalAlignment = VerticalAlignment.Center
@@ -588,7 +595,7 @@ public partial class MainWindow : Window
             ? AppThemeKind.FesAlabaster
             : AppThemeKind.ZelligeObsidian;
         ThemePaletteManager.ApplyTheme(_coordinator.Settings.Theme);
-        ThemeToggleBtn.Content = _coordinator.Settings.Theme == AppThemeKind.ZelligeObsidian ? "☀" : "☾";
+        ThemeToggleBtn.Content = _coordinator.Settings.Theme == AppThemeKind.ZelligeObsidian ? "\uE706" : "\uE708";
         _coordinator.SaveSettings(notifyThemeOrLang: true);
         _ = PopulateCityListAsync(CitySearchInput.Text);
         _ = LoadMonthlyCalendarAsync();
@@ -663,10 +670,10 @@ public partial class MainWindow : Window
 
     private async void OnForceSyncScheduleClick(object sender, RoutedEventArgs e)
     {
-        RefreshApiCacheBtn.Content = "⏳ Syncing...";
+        RefreshApiCacheBtn.Content = "Refreshing…";
         await _coordinator.RefreshSchedulesAsync();
         await LoadMonthlyCalendarAsync();
-        RefreshApiCacheBtn.Content = "✓ Schedule Up to Date";
+        RefreshApiCacheBtn.Content = "Schedule up to date";
     }
 
     private async void OnPrevMonthClick(object sender, RoutedEventArgs e)
@@ -724,10 +731,10 @@ public partial class MainWindow : Window
 
     private async void OnApplyLockScreenNowClick(object sender, RoutedEventArgs e)
     {
-        ApplyLockScreenNowBtn.Content = "⏳ Applying to Lock Screen...";
+        ApplyLockScreenNowBtn.Content = "Applying…";
         var res = await _coordinator.ForceSyncLockScreenAsync();
         LockScreenStatusLabel.Text = res.Message;
-        ApplyLockScreenNowBtn.Content = "🔒  Apply to Windows Lock Screen Now";
+        ApplyLockScreenNowBtn.Content = "Apply to lock screen now";
         RefreshLockScreenPreview();
     }
 

@@ -27,7 +27,7 @@ public sealed class TrayIconService : IDisposable
             Font = new Drawing.Font("Segoe UI", 9.5f, Drawing.FontStyle.Regular)
         };
 
-        var openItem = new Forms.ToolStripMenuItem("۞  Open 3ibada Studio") { Font = new Drawing.Font("Segoe UI", 9.5f, Drawing.FontStyle.Bold) };
+        var openItem = new Forms.ToolStripMenuItem("Open 3ibada Studio") { Font = new Drawing.Font("Segoe UI", 9.5f, Drawing.FontStyle.Bold) };
         openItem.Click += (_, _) => OpenStudioRequested?.Invoke();
 
         var taskbarItem = new Forms.ToolStripMenuItem("Toggle Taskbar Pill Widget");

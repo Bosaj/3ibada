@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -6,6 +6,7 @@ using Ibada.App.Native;
 using Ibada.App.Services;
 using Ibada.Core.Models;
 using Ibada.Core.Services;
+using WindowBackdropType = Wpf.Ui.Controls.WindowBackdropType;
 
 namespace Ibada.App.Windows;
 
@@ -19,7 +20,11 @@ public partial class DesktopWidgetWindow : Window
         InitializeComponent();
         _coordinator = coordinator;
 
-        SourceInitialized += (_, _) => ApplyWindowFlags();
+        SourceInitialized += (_, _) =>
+        {
+            FluentChrome.Apply(this, WindowBackdropType.Acrylic);
+            ApplyWindowFlags();
+        };
         Loaded += (_, _) =>
         {
             RestorePosition();
@@ -32,11 +37,8 @@ public partial class DesktopWidgetWindow : Window
 
     public void ApplyWindowFlags()
     {
-        Win32TaskbarInterop.ApplyToolWindowStyle(
-            this,
-            noActivate: true,
-            clickThrough: _coordinator.Settings.DesktopWidgetLocked);
-        OuterShell.Opacity = Math.Clamp(_coordinator.Settings.DesktopWidgetOpacity, 0.45, 1.0);
+        Win32TaskbarInterop.ApplyToolWindowStyle(this, noActivate: true, clickThrough: _coordinator.Settings.DesktopWidgetLocked);
+        OuterShell.Opacity = Math.Clamp(_coordinator.Settings.DesktopWidgetOpacity, 0.5, 1.0);
     }
 
     private void RestorePosition()
@@ -60,78 +62,66 @@ public partial class DesktopWidgetWindow : Window
         var snap = _coordinator.Snapshot;
         string lang = s.Language;
 
-        OuterShell.Opacity = Math.Clamp(s.DesktopWidgetOpacity, 0.45, 1.0);
+        FlowDirection = LocalizationService.IsRtl(lang) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        OuterShell.Opacity = Math.Clamp(s.DesktopWidgetOpacity, 0.5, 1.0);
         WidgetCityText.Text = LocalizationService.CityDisplay(s.Location, lang);
         WidgetHijriText.Text = LocalizationService.IsRtl(lang)
             ? today.Hijri.FormatArabic()
             : $"{today.Hijri.Day} {today.Hijri.MonthNameLatn} {today.Hijri.Year}";
 
         WidgetNextLabel.Text = LocalizationService.Get("NextPrayer", lang);
-        WidgetNextPrayerText.Text = $"{LocalizationService.PrayerName(snap.NextPrayer, lang)} · {today.GetTime(snap.NextPrayer):HH:mm}";
-        WidgetCountdownText.Text = PrayerCountdownEngine.FormatCountdown(
-            snap.Remaining,
-            includeSeconds: snap.Remaining.TotalSeconds <= 60);
+        WidgetNextPrayerText.Text = $"{LocalizationService.PrayerName(snap.NextPrayer, lang)} {LocalizationService.FormatTime(snap.NextPrayerTime, s.Use24HourFormat)}";
+        WidgetCountdownText.Text = LocalizationService.Remaining(snap.Remaining, lang);
 
         MiniScheduleGrid.Children.Clear();
         PrayerKind[] cols = [PrayerKind.Fajr, PrayerKind.Chorouq, PrayerKind.Dhuhr, PrayerKind.Asr, PrayerKind.Maghrib, PrayerKind.Isha];
-        var monoFont = (FontFamily)Application.Current.Resources["MonoFont"];
+
+        var primary = (Brush)Application.Current.Resources["PrimaryTextBrush"];
+        var muted = (Brush)Application.Current.Resources["MutedTextBrush"];
+        var accent = (Brush)Application.Current.Resources["AccentEmeraldBrush"];
+        var accentText = (Brush)Application.Current.Resources["AccentEmeraldBrightBrush"];
 
         foreach (var kind in cols)
         {
             bool active = kind == snap.NextPrayer;
-            var cell = new Border
-            {
-                CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(2, 6, 2, 6),
-                Margin = new Thickness(1.5, 0, 1.5, 0),
-                Background = active
-                    ? new SolidColorBrush(Color.FromArgb(46, 16, 185, 129))
-                    : Brushes.Transparent,
-                BorderBrush = active
-                    ? new SolidColorBrush(Color.FromArgb(140, 52, 211, 153))
-                    : Brushes.Transparent,
-                BorderThickness = new Thickness(active ? 1 : 0)
-            };
-
             var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
             stack.Children.Add(new TextBlock
             {
                 Text = ShortPrayerLabel(kind, lang),
-                Foreground = new SolidColorBrush(active ? Color.FromRgb(110, 231, 183) : Color.FromRgb(148, 163, 184)),
-                FontSize = 9.5,
-                FontWeight = active ? FontWeights.Bold : FontWeights.Medium,
+                Foreground = active ? accentText : muted,
+                FontSize = 11,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
                 HorizontalAlignment = HorizontalAlignment.Center
             });
             stack.Children.Add(new TextBlock
             {
-                Text = today.GetTime(kind).ToString("HH:mm"),
-                Foreground = new SolidColorBrush(active ? Colors.White : Color.FromRgb(226, 232, 240)),
-                FontFamily = monoFont,
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 3, 0, 0),
+                Text = LocalizationService.FormatTime(today.GetTime(kind), true),
+                Foreground = primary,
+                FontSize = 13,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+                Margin = new Thickness(0, 3, 0, 5),
                 HorizontalAlignment = HorizontalAlignment.Center
             });
-
-            cell.Child = stack;
-            MiniScheduleGrid.Children.Add(cell);
+            stack.Children.Add(new Border
+            {
+                Height = 2,
+                Width = 22,
+                CornerRadius = new CornerRadius(1),
+                Background = active ? accent : Brushes.Transparent
+            });
+            MiniScheduleGrid.Children.Add(stack);
         }
     }
 
     private static string ShortPrayerLabel(PrayerKind k, string lang)
     {
-        if (LocalizationService.IsRtl(lang))
-            return LocalizationService.PrayerName(k, lang);
+        if (LocalizationService.IsRtl(lang) || lang == "fr")
+            return LocalizationService.PrayerName(k, lang).Replace("Al-", "").Replace("Ad-", "");
 
         return k switch
         {
-            PrayerKind.Fajr => "Fajr",
-            PrayerKind.Chorouq => "Shrq",
-            PrayerKind.Dhuhr => "Dhuhr",
-            PrayerKind.Asr => "Asr",
-            PrayerKind.Maghrib => "Mghrb",
-            PrayerKind.Isha => "Isha",
-            _ => k.ToString()
+            PrayerKind.Chorouq => "Sunrise",
+            _ => LocalizationService.PrayerName(k, lang)
         };
     }
 
@@ -156,15 +146,10 @@ public partial class DesktopWidgetWindow : Window
     private void OnCardRightClick(object sender, MouseButtonEventArgs e)
     {
         var menu = new ContextMenu();
-        var openItem = new MenuItem { Header = "۞  Open 3ibada Studio", FontWeight = FontWeights.SemiBold };
-        openItem.Click += (_, _) => OpenStudioRequested?.Invoke();
+        var open = new MenuItem { Header = "Open 3ibada" };
+        open.Click += (_, _) => OpenStudioRequested?.Invoke();
 
-        var lockItem = new MenuItem
-        {
-            Header = "Lock Position (Click-Through)",
-            IsCheckable = true,
-            IsChecked = _coordinator.Settings.DesktopWidgetLocked
-        };
+        var lockItem = new MenuItem { Header = "Lock position", IsCheckable = true, IsChecked = _coordinator.Settings.DesktopWidgetLocked };
         lockItem.Click += (_, _) =>
         {
             _coordinator.Settings.DesktopWidgetLocked = lockItem.IsChecked;
@@ -172,17 +157,18 @@ public partial class DesktopWidgetWindow : Window
             ApplyWindowFlags();
         };
 
-        var hideItem = new MenuItem { Header = "Hide Desktop Widget" };
-        hideItem.Click += (_, _) =>
+        var hide = new MenuItem { Header = "Hide widget" };
+        hide.Click += (_, _) =>
         {
             _coordinator.Settings.DesktopWidgetEnabled = false;
             _coordinator.SaveSettings();
             Hide();
         };
 
-        menu.Items.Add(openItem);
+        menu.Items.Add(open);
         menu.Items.Add(lockItem);
-        menu.Items.Add(hideItem);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(hide);
         menu.IsOpen = true;
     }
 
