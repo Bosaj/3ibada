@@ -316,6 +316,7 @@ fn tick() {
     }).unwrap_or_default();
     let lock_due = with(|a| { let key = (a.today.date, a.snap.current); let due = a.s.lock_enabled && a.last_lock != Some(key); if due { a.last_lock = Some(key); } due }).unwrap_or(false);
     if lock_due { run_lock_apply(); }
+    if !with(|a| a.studio_visible).unwrap_or(false) { win::trim_memory(); }
     layout_pill();
     redraw_all();
     for (p, minute, reminder) in alerts { alert(p, minute, reminder); }
