@@ -1,0 +1,20 @@
+## Ignore Visual Studio & .NET build outputs
+bin/
+obj/
+out/
+publish/
+artifacts/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.idea/
+.vscode/
+*.nupkg
+*.snupkg
+TestResults/
+coverage/
+*.log
+.env
+.env.*
