@@ -1,0 +1,90 @@
+<Window x:Class="Ibada.App.Windows.DesktopWidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="3ibada Desktop Widget"
+        Width="334" SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="False"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        MouseLeftButtonDown="OnCardMouseDown"
+        MouseRightButtonUp="OnCardRightClick">
+
+    <!-- Salaat First Style Pinnable Desktop Companion Card -->
+    <Border x:Name="OuterShell"
+            Background="#DE0B1016"
+            BorderBrush="#35D4A853"
+            BorderThickness="1"
+            CornerRadius="22"
+            Padding="4">
+        <Border Background="#EA101720"
+                BorderBrush="#22FFFFFF"
+                BorderThickness="1"
+                CornerRadius="18"
+                Padding="16,14">
+            <StackPanel>
+                <!-- Top Row: City + Hijri -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="۞" Foreground="#D4A853" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="WidgetCityText"
+                                   Text="Casablanca"
+                                   Foreground="#F4F7FA"
+                                   FontFamily="{StaticResource DisplayFont}"
+                                   FontWeight="SemiBold"
+                                   FontSize="13.5" />
+                    </StackPanel>
+                    <TextBlock x:Name="WidgetHijriText"
+                               Grid.Column="1"
+                               Text="19 Jumada II 1448"
+                               Foreground="#D4A853"
+                               FontSize="11"
+                               FontWeight="Medium"
+                               VerticalAlignment="Center" />
+                </Grid>
+
+                <!-- Next Salat Countdown Strip -->
+                <Border Background="#18FFFFFF"
+                        CornerRadius="12"
+                        Padding="12,9"
+                        Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="WidgetNextLabel"
+                                       Text="NEXT SALAT"
+                                       Foreground="#64748B"
+                                       FontSize="9.5"
+                                       FontWeight="Bold" />
+                            <TextBlock x:Name="WidgetNextPrayerText"
+                                       Text="Fajr · 05:42"
+                                       Foreground="#F8FAFC"
+                                       FontWeight="Bold"
+                                       FontSize="15" />
+                        </StackPanel>
+                        <TextBlock x:Name="WidgetCountdownText"
+                                   Grid.Column="1"
+                                   Text="-05h 28m"
+                                   Foreground="#34D399"
+                                   FontFamily="{StaticResource MonoFont}"
+                                   FontWeight="Bold"
+                                   FontSize="16"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Compact 6-Column Salat Grid -->
+                <UniformGrid x:Name="MiniScheduleGrid" Columns="6" />
+            </StackPanel>
+        </Border>
+    </Border>
+</Window>

@@ -1,0 +1,805 @@
+<Window x:Class="Ibada.App.Windows.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="3ibada — Salat &amp; Adhan Studio"
+        Width="1140" Height="740"
+        MinWidth="980" MinHeight="650"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            ResizeBorderThickness="6"
+                            GlassFrameThickness="0"
+                            CornerRadius="24" />
+    </shell:WindowChrome.WindowChrome>
+
+    <!-- Outer Architectural Double-Bezel Enclosure -->
+    <Border Background="{DynamicResource AppCanvasBrush}"
+            BorderBrush="{DynamicResource OuterBezelBorderBrush}"
+            BorderThickness="1.5"
+            CornerRadius="24"
+            Padding="16">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Top Floating Island Header & Navigation -->
+            <Grid Grid.Row="0" Margin="4,0,4,16" MouseLeftButtonDown="OnTitleBarDrag">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Brand Identity -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource AccentGoldSoftBrush}"
+                            BorderBrush="{DynamicResource AccentGoldBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Width="36" Height="36"
+                            Margin="0,0,12,0">
+                        <TextBlock Text="۞"
+                                   Foreground="{DynamicResource AccentGoldBrush}"
+                                   FontSize="18"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="3ibada"
+                                       Foreground="{DynamicResource PrimaryTextBrush}"
+                                       FontFamily="{StaticResource DisplayFont}"
+                                       FontWeight="Bold"
+                                       FontSize="18" />
+                            <TextBlock Text=" · عبادة"
+                                       Foreground="{DynamicResource AccentGoldBrush}"
+                                       FontFamily="{StaticResource DisplayFont}"
+                                       FontWeight="SemiBold"
+                                       FontSize="16"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock x:Name="HeaderSubtitleText"
+                                   Text="Casablanca · Official Ministry of Habous"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   MaxWidth="235"
+                                   TextTrimming="CharacterEllipsis"
+                                   FontSize="11.5" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Floating Island Navigation Pill -->
+                <Border Grid.Column="1"
+                        HorizontalAlignment="Center"
+                        Background="{DynamicResource OuterBezelBrush}"
+                        BorderBrush="{DynamicResource OuterBezelBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="18"
+                        Padding="4">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="NavTodayRadio"
+                                     Style="{StaticResource NavSegmentRadioStyle}"
+                                     Content="Today &amp; Qibla"
+                                     IsChecked="True"
+                                     Checked="OnNavTabChanged" />
+                        <RadioButton x:Name="NavLocationRadio"
+                                     Style="{StaticResource NavSegmentRadioStyle}"
+                                     Content="Location &amp; API"
+                                     Checked="OnNavTabChanged" />
+                        <RadioButton x:Name="NavCalendarRadio"
+                                     Style="{StaticResource NavSegmentRadioStyle}"
+                                     Content="Monthly Timetable"
+                                     Checked="OnNavTabChanged" />
+                        <RadioButton x:Name="NavWidgetsRadio"
+                                     Style="{StaticResource NavSegmentRadioStyle}"
+                                     Content="Taskbar &amp; Lock Screen"
+                                     Checked="OnNavTabChanged" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Right Controls: Language, Theme, Minimize to Widget, Close -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="LangCycleBtn"
+                            Style="{StaticResource SubtlePillButtonStyle}"
+                            Content="EN"
+                            Padding="11,6"
+                            Margin="0,0,6,0"
+                            ToolTip="Switch Language (English / Français / العربية)"
+                            Click="OnCycleLanguageClick" />
+
+                    <Button x:Name="ThemeToggleBtn"
+                            Style="{StaticResource SubtlePillButtonStyle}"
+                            Content="☀"
+                            Padding="11,6"
+                            Margin="0,0,10,0"
+                            ToolTip="Toggle Zellige Obsidian / Fès Alabaster Theme"
+                            Click="OnToggleThemeClick" />
+
+                    <Button Style="{StaticResource SubtlePillButtonStyle}"
+                            Content="—"
+                            Padding="11,6"
+                            Margin="0,0,6,0"
+                            ToolTip="Minimize Window"
+                            Click="OnMinimizeClick" />
+
+                    <Button Style="{StaticResource SubtlePillButtonStyle}"
+                            Content="✕"
+                            Padding="11,6"
+                            ToolTip="Close to Taskbar Pill &amp; System Tray"
+                            Click="OnCloseToTrayClick" />
+                </StackPanel>
+            </Grid>
+
+            <!-- ==================== VIEW 1: TODAY & QIBLA BENTO ==================== -->
+            <Grid x:Name="TodayViewGrid" Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.45*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="1.0*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left Column: Hero Next Salat + 6-Time Schedule -->
+                <Grid Grid.Column="0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="14" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Double-Bezel Hero Next-Prayer Card -->
+                    <Border Grid.Row="0" Style="{StaticResource DoubleBezelOuterStyle}">
+                        <Border Style="{StaticResource DoubleBezelInnerStyle}" Padding="22,18">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Eyebrow + Hijri Badge -->
+                                <Grid Grid.Row="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Background="{DynamicResource AccentEmeraldSoftBrush}"
+                                            CornerRadius="10"
+                                            Padding="10,4"
+                                            HorizontalAlignment="Left">
+                                        <TextBlock x:Name="StudioNextEyebrow"
+                                                   Text="۞  NEXT SALAT"
+                                                   Foreground="{DynamicResource AccentEmeraldBrightBrush}"
+                                                   FontSize="10.5"
+                                                   FontWeight="Bold" />
+                                    </Border>
+
+                                    <Border Grid.Column="1"
+                                            Background="{DynamicResource AccentGoldSoftBrush}"
+                                            CornerRadius="10"
+                                            Padding="10,4">
+                                        <TextBlock x:Name="StudioHijriBadgeText"
+                                                   Text="19 Jumada Al-Akhira 1448 AH"
+                                                   Foreground="{DynamicResource AccentGoldBrush}"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold" />
+                                    </Border>
+                                </Grid>
+
+                                <!-- Massive Prayer Title + Tabular Countdown -->
+                                <Grid Grid.Row="1" Margin="0,14,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="StudioNextPrayerTitle"
+                                                   Text="Al-Fajr"
+                                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                                   FontFamily="{StaticResource DisplayFont}"
+                                                   FontWeight="Bold"
+                                                   FontSize="34" />
+                                        <TextBlock x:Name="StudioNextPrayerTimeSub"
+                                                   Text="Scheduled at 05:42 · Casablanca"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   FontSize="13"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock x:Name="StudioBigCountdownText"
+                                                   Text="-05:24:18"
+                                                   Foreground="{DynamicResource AccentEmeraldBrightBrush}"
+                                                   FontFamily="{StaticResource MonoFont}"
+                                                   FontWeight="Bold"
+                                                   FontSize="32" />
+                                        <TextBlock x:Name="StudioRemainingCaption"
+                                                   Text="Time remaining"
+                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                   FontSize="11.5"
+                                                   HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Solar Arc Progress Bar -->
+                                <Border Grid.Row="2"
+                                        Background="{DynamicResource SubtleSurfaceBrush}"
+                                        Height="6"
+                                        CornerRadius="3"
+                                        ClipToBounds="True">
+                                    <Border x:Name="StudioHeroProgressBar"
+                                            Background="{DynamicResource AccentEmeraldBrush}"
+                                            HorizontalAlignment="Left"
+                                            Width="180"
+                                            CornerRadius="3" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Border>
+
+                    <!-- Today's 6 Salat Schedule Card -->
+                    <Border Grid.Row="2" Style="{StaticResource DoubleBezelOuterStyle}">
+                        <Border Style="{StaticResource DoubleBezelInnerStyle}" Padding="18,14">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <Grid Margin="4,0,4,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="ScheduleCardHeader"
+                                               Text="TODAY'S SALAT TIMETABLE"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="11"
+                                               FontWeight="Bold" />
+                                    <TextBlock x:Name="ScheduleGregorianText"
+                                               Grid.Column="1"
+                                               Text="Monday, 30 November 2026"
+                                               Foreground="{DynamicResource SecondaryTextBrush}"
+                                               FontSize="11.5" />
+                                </Grid>
+
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="StudioScheduleRowsPanel" />
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Border>
+                </Grid>
+
+                <!-- Right Column: Qibla Compass + Quick Widget Controls -->
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="14" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Qibla Vector Compass Card -->
+                    <Border Grid.Row="0" Style="{StaticResource DoubleBezelOuterStyle}">
+                        <Border Style="{StaticResource DoubleBezelInnerStyle}" Padding="20,16">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="QiblaHeaderTitle"
+                                               Text="QIBLA DIRECTION"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="11"
+                                               FontWeight="Bold" />
+                                    <TextBlock x:Name="QiblaBearingBadge"
+                                               Grid.Column="1"
+                                               Text="93.8° E"
+                                               Foreground="{DynamicResource AccentGoldBrush}"
+                                               FontFamily="{StaticResource MonoFont}"
+                                               FontWeight="Bold"
+                                               FontSize="13" />
+                                </Grid>
+
+                                <!-- Custom Geometric Qibla Dial -->
+                                <Viewbox Grid.Row="1" MaxWidth="195" MaxHeight="195" Margin="0,8">
+                                    <Grid Width="200" Height="200">
+                                        <Ellipse Stroke="{DynamicResource InnerCardBorderBrush}" StrokeThickness="2" Fill="{DynamicResource SubtleSurfaceBrush}" />
+                                        <Ellipse Margin="14" Stroke="{DynamicResource OuterBezelBorderBrush}" StrokeThickness="1" StrokeDashArray="3 3" />
+
+                                        <TextBlock Text="N" Foreground="{DynamicResource AccentGoldBrush}" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,18,0,0" />
+                                        <TextBlock Text="S" Foreground="{DynamicResource MutedTextBrush}" FontWeight="SemiBold" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" />
+                                        <TextBlock Text="E" Foreground="{DynamicResource MutedTextBrush}" FontWeight="SemiBold" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0" />
+                                        <TextBlock Text="W" Foreground="{DynamicResource MutedTextBrush}" FontWeight="SemiBold" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="20,0,0,0" />
+
+                                        <!-- Rotating Kaaba Azimuth Pointer -->
+                                        <Grid RenderTransformOrigin="0.5,0.5">
+                                            <Grid.RenderTransform>
+                                                <RotateTransform x:Name="QiblaNeedleRotate" Angle="93.8" />
+                                            </Grid.RenderTransform>
+                                            <Polygon Points="100,28 107,100 100,92 93,100"
+                                                     Fill="{DynamicResource AccentEmeraldBrush}" />
+                                            <Polygon Points="100,172 105,100 100,108 95,100"
+                                                     Fill="{DynamicResource MutedTextBrush}" Opacity="0.35" />
+                                            <!-- Kaaba Emblem at Tip -->
+                                            <Border Width="14" Height="14"
+                                                    Background="#0D1117"
+                                                    BorderBrush="#D4A853"
+                                                    BorderThickness="1.8"
+                                                    CornerRadius="3"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Top"
+                                                    Margin="0,14,0,0" />
+                                        </Grid>
+
+                                        <Ellipse Width="12" Height="12" Fill="{DynamicResource AccentGoldBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Viewbox>
+
+                                <StackPanel Grid.Row="2" HorizontalAlignment="Center">
+                                    <TextBlock x:Name="QiblaDistanceText"
+                                               Text="4,824 km to Al-Masjid Al-Haram (Makkah)"
+                                               Foreground="{DynamicResource SecondaryTextBrush}"
+                                               FontSize="12"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Border>
+
+                    <!-- Quick Surfaces & Audio Test Card -->
+                    <Border Grid.Row="2" Style="{StaticResource DoubleBezelOuterStyle}">
+                        <Border Style="{StaticResource DoubleBezelInnerStyle}" Padding="18,15">
+                            <StackPanel>
+                                <TextBlock Text="ACTIVE WIDGET SURFACES"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Margin="0,0,0,10" />
+
+                                <WrapPanel Margin="0,0,0,10">
+                                    <CheckBox x:Name="QuickTaskbarCheck"
+                                              Content="Taskbar Pill"
+                                              Foreground="{DynamicResource PrimaryTextBrush}"
+                                              Margin="0,0,16,6"
+                                              Click="OnQuickSurfaceToggleClick" />
+                                    <CheckBox x:Name="QuickDesktopCheck"
+                                              Content="Desktop Widget"
+                                              Foreground="{DynamicResource PrimaryTextBrush}"
+                                              Margin="0,0,16,6"
+                                              Click="OnQuickSurfaceToggleClick" />
+                                    <CheckBox x:Name="QuickLockScreenCheck"
+                                              Content="Lock Screen Live"
+                                              Foreground="{DynamicResource PrimaryTextBrush}"
+                                              Margin="0,0,0,6"
+                                              Click="OnQuickSurfaceToggleClick" />
+                                </WrapPanel>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="TestAdhanChimeBtn"
+                                            Style="{StaticResource SubtlePillButtonStyle}"
+                                            Content="▶  Test Moroccan Adhan Tone"
+                                            Click="OnTestAdhanToneClick" />
+                                    <Button Grid.Column="2"
+                                            Style="{StaticResource SubtlePillButtonStyle}"
+                                            Content="Change City ↗"
+                                            Click="OnJumpToLocationTabClick" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- ==================== VIEW 2: LOCATION & API ==================== -->
+            <Grid x:Name="LocationViewGrid" Grid.Row="1" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.35*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="1.0*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- City Search (190 Official Habous Cities + Worldwide) -->
+                <Border Grid.Column="0" Style="{StaticResource DoubleBezelOuterStyle}">
+                    <Border Style="{StaticResource DoubleBezelInnerStyle}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Mode Toggle: Official Morocco vs Worldwide -->
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+                                <RadioButton x:Name="ModeMoroccoRadio"
+                                             Style="{StaticResource NavSegmentRadioStyle}"
+                                             Content="🇲🇦  Morocco Official (190 Habous Cities)"
+                                             IsChecked="True"
+                                             Checked="OnLocationModeChanged" />
+                                <RadioButton x:Name="ModeWorldRadio"
+                                             Style="{StaticResource NavSegmentRadioStyle}"
+                                             Content="🌍  Worldwide Cities (AlAdhan + Offline)"
+                                             Checked="OnLocationModeChanged" />
+                            </StackPanel>
+
+                            <TextBox x:Name="CitySearchInput"
+                                     Grid.Row="1"
+                                     Style="{StaticResource IbadaSearchBoxStyle}"
+                                     Margin="0,0,0,12"
+                                     TextChanged="OnCitySearchTextChanged" />
+
+                            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="CityResultsStack" />
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Border>
+
+                <!-- Calculation Convention & Juristic Parameters -->
+                <Border Grid.Column="2" Style="{StaticResource DoubleBezelOuterStyle}">
+                    <Border Style="{StaticResource DoubleBezelInnerStyle}">
+                        <StackPanel>
+                            <TextBlock Text="CALCULATION &amp; API ENGINE"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Margin="0,0,0,12" />
+
+                            <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                    CornerRadius="14"
+                                    Padding="14"
+                                    Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock x:Name="ActiveCitySummaryTitle"
+                                               Text="Casablanca · الدار البيضاء"
+                                               Foreground="{DynamicResource PrimaryTextBrush}"
+                                               FontWeight="Bold"
+                                               FontSize="16" />
+                                    <TextBlock x:Name="ActiveCoordsText"
+                                               Text="33.5731° N, -7.5898° W · GMT+0"
+                                               Foreground="{DynamicResource SecondaryTextBrush}"
+                                               FontFamily="{StaticResource MonoFont}"
+                                               FontSize="11.5"
+                                               Margin="0,4,0,0" />
+                                    <TextBlock x:Name="ActiveDataSourceText"
+                                               Text="Source: Official Ministry of Habous (habous.gov.ma)"
+                                               Foreground="{DynamicResource AccentEmeraldBrightBrush}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="Global Calculation Convention (Worldwide / Fallback)"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       FontSize="12"
+                                       Margin="0,0,0,6" />
+                            <ComboBox x:Name="MethodComboBox"
+                                      Height="36"
+                                      Margin="0,0,0,14"
+                                      SelectionChanged="OnMethodSelectionChanged" />
+
+                            <TextBlock Text="Asr Juristic School (Worldwide / Offline)"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       FontSize="12"
+                                       Margin="0,0,0,6" />
+                            <ComboBox x:Name="AsrSchoolComboBox"
+                                      Height="36"
+                                      Margin="0,0,0,18"
+                                      SelectionChanged="OnAsrSchoolChanged">
+                                <ComboBoxItem Content="Standard — Maliki, Shafi'i, Hanbali (Shadow 1x)" Tag="0" />
+                                <ComboBoxItem Content="Hanafi School (Shadow 2x)" Tag="1" />
+                            </ComboBox>
+
+                            <Button Style="{StaticResource SubtlePillButtonStyle}"
+                                    Content="Reset All Manual Minute Offsets (0 min)"
+                                    HorizontalAlignment="Stretch"
+                                    Margin="0,0,0,10"
+                                    Click="OnResetMinuteOffsetsClick" />
+
+                            <Button x:Name="RefreshApiCacheBtn"
+                                    Style="{StaticResource PillActionButtonStyle}"
+                                    Content="↻  Sync Monthly Schedule Now"
+                                    HorizontalAlignment="Stretch"
+                                    Click="OnForceSyncScheduleClick" />
+                        </StackPanel>
+                    </Border>
+                </Border>
+            </Grid>
+
+            <!-- ==================== VIEW 3: MONTHLY TIMETABLE ==================== -->
+            <Border x:Name="CalendarViewBorder" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource DoubleBezelOuterStyle}">
+                <Border Style="{StaticResource DoubleBezelInnerStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource SubtlePillButtonStyle}" Content="◀" Click="OnPrevMonthClick" Margin="0,0,8,0" />
+                                <TextBlock x:Name="CalendarMonthLabel"
+                                           Text="November 2026"
+                                           Foreground="{DynamicResource PrimaryTextBrush}"
+                                           FontFamily="{StaticResource DisplayFont}"
+                                           FontWeight="Bold"
+                                           FontSize="18"
+                                           VerticalAlignment="Center"
+                                           Margin="8,0" />
+                                <Button Style="{StaticResource SubtlePillButtonStyle}" Content="▶" Click="OnNextMonthClick" Margin="8,0,0,0" />
+                            </StackPanel>
+
+                            <Button Grid.Column="2"
+                                    Style="{StaticResource PillActionButtonStyle}"
+                                    Content="⬇  Export Month CSV"
+                                    Click="OnExportMonthCsvClick" />
+                        </Grid>
+
+                        <!-- Column Headers -->
+                        <Grid Grid.Row="1" Margin="12,0,24,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.2*" />
+                                <ColumnDefinition Width="1.6*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="DATE" Foreground="{DynamicResource MutedTextBrush}" FontWeight="Bold" FontSize="11" />
+                            <TextBlock Grid.Column="1" Text="HIJRI" Foreground="{DynamicResource MutedTextBrush}" FontWeight="Bold" FontSize="11" />
+                            <TextBlock Grid.Column="2" Text="FAJR" Foreground="{DynamicResource MutedTextBrush}" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Text="CHOROUQ" Foreground="{DynamicResource MutedTextBrush}" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="4" Text="DHUHR" Foreground="{DynamicResource MutedTextBrush}" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="5" Text="ASR" Foreground="{DynamicResource MutedTextBrush}" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="6" Text="MAGHRIB" Foreground="{DynamicResource MutedTextBrush}" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="7" Text="ISHA" Foreground="{DynamicResource MutedTextBrush}" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" />
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="MonthlyRowsStack" />
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <!-- ==================== VIEW 4: TASKBAR, DESKTOP & LOCK SCREEN STUDIO ==================== -->
+            <Grid x:Name="WidgetsViewGrid" Grid.Row="1" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.25*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="1.0*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Windows 11 Lock Screen Live Widget Preview & Controls -->
+                <Border Grid.Column="0" Style="{StaticResource DoubleBezelOuterStyle}">
+                    <Border Style="{StaticResource DoubleBezelInnerStyle}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                                <TextBlock Text="WINDOWS 11 LOCK SCREEN LIVE WIDGET"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           FontSize="11"
+                                           FontWeight="Bold" />
+                                <TextBlock Text="Composites a high-DPI Salaat First schedule card onto your Windows Lock Screen (updates only 6x/day · 0.00% battery drain)."
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           TextWrapping="Wrap"
+                                           FontSize="12"
+                                           Margin="0,4,0,0" />
+                            </StackPanel>
+
+                            <!-- Live Rendered Preview Image -->
+                            <Border Grid.Row="1"
+                                    CornerRadius="16"
+                                    BorderBrush="{DynamicResource InnerCardBorderBrush}"
+                                    BorderThickness="1"
+                                    ClipToBounds="True"
+                                    Background="#070A0E"
+                                    Margin="0,4,0,12">
+                                <Image x:Name="LockScreenPreviewImage" Stretch="Uniform" />
+                            </Border>
+
+                            <StackPanel Grid.Row="2">
+                                <WrapPanel Margin="0,0,0,10">
+                                    <CheckBox x:Name="AutoLockScreenCheck"
+                                              Content="Auto-Sync Lock Screen at Every Salat"
+                                              Foreground="{DynamicResource PrimaryTextBrush}"
+                                              Margin="0,0,18,4"
+                                              Click="OnLockScreenSettingsChanged" />
+
+                                    <RadioButton x:Name="LockBottomRightRadio"
+                                                 Content="Bottom-Right"
+                                                 Foreground="{DynamicResource SecondaryTextBrush}"
+                                                 Margin="0,0,14,4"
+                                                 Checked="OnLockScreenPlacementChanged" />
+                                    <RadioButton x:Name="LockBottomCenterRadio"
+                                                 Content="Bottom-Center"
+                                                 Foreground="{DynamicResource SecondaryTextBrush}"
+                                                 Checked="OnLockScreenPlacementChanged" />
+                                </WrapPanel>
+
+                                <WrapPanel>
+                                    <Button x:Name="ApplyLockScreenNowBtn"
+                                            Style="{StaticResource PillActionButtonStyle}"
+                                            Content="🔒  Apply to Windows Lock Screen Now"
+                                            Margin="0,0,8,6"
+                                            Click="OnApplyLockScreenNowClick" />
+                                    <Button Style="{StaticResource SubtlePillButtonStyle}"
+                                            Content="Custom Backdrop..."
+                                            Margin="0,0,8,6"
+                                            Click="OnChooseCustomBackdropClick" />
+                                    <Button Style="{StaticResource SubtlePillButtonStyle}"
+                                            Content="Restore Original"
+                                            Margin="0,0,0,6"
+                                            Click="OnRestoreOriginalLockScreenClick" />
+                                </WrapPanel>
+                                <TextBlock x:Name="LockScreenStatusLabel"
+                                           Text=""
+                                           Foreground="{DynamicResource AccentEmeraldBrightBrush}"
+                                           FontSize="11.5"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Border>
+
+                <!-- Right: Taskbar Pill, Desktop Widget, Audio & Startup Settings -->
+                <Border Grid.Column="2" Style="{StaticResource DoubleBezelOuterStyle}">
+                    <Border Style="{StaticResource DoubleBezelInnerStyle}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="TASKBAR PILL WIDGET"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Margin="0,0,0,8" />
+
+                                <CheckBox x:Name="SettingsTaskbarCheck"
+                                          Content="Show Salat Pill on Windows 11 Taskbar"
+                                          Foreground="{DynamicResource PrimaryTextBrush}"
+                                          Margin="0,0,0,8"
+                                          Click="OnWidgetConfigCheckboxClick" />
+
+                                <CheckBox x:Name="SettingsTaskbarCompactCheck"
+                                          Content="Compact Taskbar Pill (Hide Prayer Clock)"
+                                          Foreground="{DynamicResource SecondaryTextBrush}"
+                                          Margin="0,0,0,10"
+                                          Click="OnWidgetConfigCheckboxClick" />
+
+                                <TextBlock x:Name="TaskbarOffsetLabel"
+                                           Text="Horizontal Offset from System Tray: 12 px (or Shift+Drag pill)"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           FontSize="11.5" />
+                                <Slider x:Name="TaskbarOffsetSlider"
+                                        Minimum="0" Maximum="600"
+                                        Margin="0,4,0,18"
+                                        ValueChanged="OnTaskbarOffsetSliderChanged" />
+
+                                <TextBlock Text="DESKTOP FLOATING WIDGET"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Margin="0,0,0,8" />
+
+                                <CheckBox x:Name="SettingsDesktopCheck"
+                                          Content="Show Pinnable Desktop Salat Card"
+                                          Foreground="{DynamicResource PrimaryTextBrush}"
+                                          Margin="0,0,0,8"
+                                          Click="OnWidgetConfigCheckboxClick" />
+
+                                <CheckBox x:Name="SettingsDesktopLockCheck"
+                                          Content="Lock Position &amp; Enable Click-Through"
+                                          Foreground="{DynamicResource SecondaryTextBrush}"
+                                          Margin="0,0,0,10"
+                                          Click="OnWidgetConfigCheckboxClick" />
+
+                                <TextBlock x:Name="DesktopOpacityLabel"
+                                           Text="Desktop Card Opacity: 94%"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           FontSize="11.5" />
+                                <Slider x:Name="DesktopOpacitySlider"
+                                        Minimum="0.50" Maximum="1.0"
+                                        Margin="0,4,0,18"
+                                        ValueChanged="OnDesktopOpacitySliderChanged" />
+
+                                <TextBlock Text="ADHAN AUDIO &amp; WINDOWS STARTUP"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Margin="0,0,0,8" />
+
+                                <ComboBox x:Name="SoundModeComboBox"
+                                          Height="34"
+                                          Margin="0,0,0,10"
+                                          SelectionChanged="OnSoundModeChanged">
+                                    <ComboBoxItem Content="Sacred Bell Chime (Lightweight)" Tag="0" />
+                                    <ComboBoxItem Content="Moroccan Maqam Hijaz Melodic Tone" Tag="1" />
+                                    <ComboBoxItem Content="Custom MP3 / WAV Audio File..." Tag="2" />
+                                    <ComboBoxItem Content="Silent Banner &amp; Tray Notification" Tag="3" />
+                                </ComboBox>
+
+                                <ComboBox x:Name="PreReminderComboBox"
+                                          Height="34"
+                                          Margin="0,0,0,12"
+                                          SelectionChanged="OnPreReminderChanged">
+                                    <ComboBoxItem Content="No Pre-Salat Reminder" Tag="0" />
+                                    <ComboBoxItem Content="Remind 10 minutes before Adhan" Tag="10" />
+                                    <ComboBoxItem Content="Remind 15 minutes before Adhan (Salaat First)" Tag="15" />
+                                    <ComboBoxItem Content="Remind 20 minutes before Adhan" Tag="20" />
+                                </ComboBox>
+
+                                <CheckBox x:Name="AutoStartWindowsCheck"
+                                          Content="Launch 3ibada Automatically When Windows Starts"
+                                          Foreground="{DynamicResource PrimaryTextBrush}"
+                                          Margin="0,0,0,14"
+                                          Click="OnAutoStartToggleClick" />
+
+                                <Button Style="{StaticResource SubtlePillButtonStyle}"
+                                        Content="Quit 3ibada Completely"
+                                        HorizontalAlignment="Left"
+                                        Click="OnQuitCompletelyClick" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Border>
+            </Grid>
+
+            <!-- Bottom Status & Zero-Battery Eco Telemetry Bar -->
+            <Grid Grid.Row="2" Margin="6,12,6,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="FooterSourceText"
+                           Text="۞ Official Ministry of Habous · Morocco (190 Cities) · Offline Ready"
+                           Foreground="{DynamicResource MutedTextBrush}"
+                           FontSize="11.5"
+                           VerticalAlignment="Center" />
+
+                <Border Grid.Column="1"
+                        Background="{DynamicResource OuterBezelBrush}"
+                        BorderBrush="{DynamicResource OuterBezelBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="10,4">
+                    <TextBlock x:Name="EcoTelemetryText"
+                               Text="⚡ Eco Mode · 28.4 MB RAM · 0% Idle CPU"
+                               Foreground="{DynamicResource AccentEmeraldBrightBrush}"
+                               FontFamily="{StaticResource MonoFont}"
+                               FontSize="11" />
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

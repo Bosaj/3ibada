@@ -1,0 +1,42 @@
+<Window x:Class="Ibada.App.Windows.AdhanBannerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Adhan Alert"
+        Width="370" SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize">
+
+    <Border Style="{StaticResource DoubleBezelOuterStyle}" Margin="6">
+        <Border Style="{StaticResource DoubleBezelInnerStyle}" Padding="18,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="BannerTitleText"
+                               Text="۞ Hayya 'ala-s-Salah"
+                               Foreground="{DynamicResource AccentGoldBrush}"
+                               FontFamily="{StaticResource DisplayFont}"
+                               FontWeight="Bold"
+                               FontSize="14.5" />
+                    <TextBlock x:Name="BannerBodyText"
+                               Text="حي على الصلاة · Casablanca"
+                               Foreground="{DynamicResource PrimaryTextBrush}"
+                               FontSize="13"
+                               Margin="0,4,0,0" />
+                </StackPanel>
+                <Button Grid.Column="1"
+                        Style="{StaticResource SubtlePillButtonStyle}"
+                        Content="Dismiss"
+                        VerticalAlignment="Center"
+                        Margin="12,0,0,0"
+                        Click="OnDismissClick" />
+            </Grid>
+        </Border>
+    </Border>
+</Window>

@@ -1,0 +1,125 @@
+<Window x:Class="Ibada.App.Windows.TaskbarFlyoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="3ibada Flyout"
+        Width="368" SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Deactivated="OnWindowDeactivated"
+        KeyDown="OnWindowKeyDown">
+
+    <!-- Origin-Anchored Double-Bezel Flyout Card -->
+    <Border x:Name="RootCard"
+            Style="{StaticResource DoubleBezelOuterStyle}"
+            Margin="8"
+            RenderTransformOrigin="0.5,1.0">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="SlideTransform" Y="0" />
+        </Border.RenderTransform>
+
+        <Border Style="{StaticResource DoubleBezelInnerStyle}" Padding="18">
+            <StackPanel>
+                <!-- Header: City + Hijri Crescent Badge -->
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Name="FlyoutCityText"
+                                   Text="Casablanca"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                   FontFamily="{StaticResource DisplayFont}"
+                                   FontWeight="Bold"
+                                   FontSize="16" />
+                        <TextBlock x:Name="FlyoutHijriText"
+                                   Text="19 Jumada Al-Akhira 1448 AH"
+                                   Foreground="{DynamicResource AccentGoldBrush}"
+                                   FontFamily="{StaticResource BodyFont}"
+                                   FontWeight="Medium"
+                                   FontSize="11.5"
+                                   Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <Border Grid.Column="1"
+                            Background="{DynamicResource AccentGoldSoftBrush}"
+                            CornerRadius="10"
+                            Padding="9,4"
+                            VerticalAlignment="Top">
+                        <TextBlock x:Name="FlyoutSourceTag"
+                                   Text="HABOUS"
+                                   Foreground="{DynamicResource AccentGoldBrush}"
+                                   FontSize="10"
+                                   FontWeight="Bold" />
+                    </Border>
+                </Grid>
+
+                <!-- Next Salat Hero Box -->
+                <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                        BorderBrush="{DynamicResource InnerCardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="14"
+                        Padding="14,12"
+                        Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="HeroEyebrowText"
+                                       Text="NEXT SALAT"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       FontSize="10"
+                                       FontWeight="Bold" />
+                            <TextBlock x:Name="HeroNextNameText"
+                                       Text="Al-Fajr · 05:42"
+                                       Foreground="{DynamicResource PrimaryTextBrush}"
+                                       FontFamily="{StaticResource DisplayFont}"
+                                       FontWeight="Bold"
+                                       FontSize="18"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                        <TextBlock x:Name="HeroCountdownText"
+                                   Grid.Column="1"
+                                   Text="-05:28:12"
+                                   Foreground="{DynamicResource AccentEmeraldBrightBrush}"
+                                   FontFamily="{StaticResource MonoFont}"
+                                   FontWeight="Bold"
+                                   FontSize="20"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- 6 Prayer Rows -->
+                <StackPanel x:Name="PrayersStack" Margin="0,0,0,14" />
+
+                <!-- Footer CTA Row -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button x:Name="OpenStudioBtn"
+                            Style="{StaticResource PillActionButtonStyle}"
+                            Content="Open 3ibada Studio  ↗"
+                            HorizontalAlignment="Stretch"
+                            Click="OnOpenStudioClick" />
+
+                    <Button x:Name="QuickSyncLockBtn"
+                            Grid.Column="1"
+                            Style="{StaticResource SubtlePillButtonStyle}"
+                            Content="🔒 Sync"
+                            ToolTip="Update Windows 11 Lock Screen Now"
+                            Margin="8,0,0,0"
+                            Click="OnQuickSyncLockClick" />
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Border>
+</Window>
