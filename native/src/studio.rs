@@ -1,0 +1,476 @@
+//! The Studio window: Today, Month, Qibla, Place and Settings, drawn with the same
+//! flat "departures board" language as the small surfaces. Immediate-mode: every paint
+//! rebuilds the hit list, so there is no widget tree to keep in sync.
+use crate::app::*;
+use crate::cities::CITIES;
+use crate::countdown::fmt_remaining;
+use crate::gfx::*;
+use crate::i18n::{self, K};
+use crate::model::*;
+use crate::time::{fmt_hm, Date};
+
+pub const MIN_W: i32 = 880;
+pub const MIN_H: i32 = 600;
+pub const MAST_H: f32 = 64.0;
+/// Where the native search box sits on the Place tab (DIPs).
+pub const EDIT: R = R { x: 32.0, y: 116.0, w: 372.0, h: 34.0 };
+
+struct B<'a, 'b> {
+    c: &'a Canvas<'b>,
+    p: Pal,
+    lang: Lang,
+    rtl: bool,
+    hits: Vec<Hit>,
+    hover: Option<usize>,
+    clip: R,
+}
+
+impl<'a, 'b> B<'a, 'b> {
+    fn visible(&self, r: R) -> bool { r.bottom() > self.clip.y && r.y < self.clip.bottom() }
+
+    /// Register a clickable region; returns whether the pointer is over it.
+    fn hit(&mut self, r: R, act: Act) -> bool {
+        if !self.visible(r) { return false; }
+        let vis = R::new(r.x, r.y.max(self.clip.y), r.w, (r.bottom().min(self.clip.bottom()) - r.y.max(self.clip.y)).max(0.0));
+        self.hits.push(Hit { r: vis, act });
+        self.hover == Some(self.hits.len() - 1)
+    }
+
+    fn txt(&self, s: &str, r: R, ts: Ts, c: Rgb) { self.c.text(s, r, ts.rtl(self.rtl && ts.font == Font::Body), c); }
+
+    fn button(&mut self, r: R, label: &str, act: Act, primary: bool) {
+        let hot = self.hit(r, act);
+        let (fill, ink) = if primary { (self.p.accent, self.p.on_accent) } else { (if hot { self.p.field } else { self.p.panel }, self.p.ink) };
+        self.c.fill(r, fill);
+        if !primary { self.c.stroke(r, if hot { self.p.accent } else { self.p.rule }, 1.0); }
+        self.txt(label, r, Ts::new(13.0).medium().center(), ink);
+    }
+
+    fn button_auto(&mut self, x_right: f32, y: f32, label: &str, act: Act, primary: bool) -> f32 {
+        let w = measure(label, Ts::new(13.0).medium()) + 28.0;
+        self.button(R::new(x_right - w, y, w, 30.0), label, act, primary);
+        x_right - w - 8.0
+    }
+
+    fn toggle(&mut self, row: R, label: &str, on: bool, act: Act) {
+        let hot = self.hit(row, act);
+        if hot { self.c.fill(row, self.p.field); }
+        self.txt(label, R::new(row.x + 8.0, row.y, row.w - 80.0, row.h), Ts::new(14.0), self.p.ink);
+        let (w, h) = (38.0, 20.0);
+        let r = R::new(row.right() - w - 8.0, row.y + (row.h - h) / 2.0, w, h);
+        self.c.fill(r, if on { self.p.accent } else { self.p.panel });
+        self.c.stroke(r, if on { self.p.accent } else { self.p.muted }, 1.0);
+        let knob = if on { R::new(r.right() - 16.0, r.y + 4.0, 12.0, 12.0) } else { R::new(r.x + 4.0, r.y + 4.0, 12.0, 12.0) };
+        self.c.fill(knob, if on { self.p.on_accent } else { self.p.muted });
+    }
+
+    fn seg(&mut self, row: R, label: &str, items: &[(String, Act, bool)]) {
+        self.txt(label, R::new(row.x + 8.0, row.y, row.w * 0.4, row.h), Ts::new(14.0), self.p.ink);
+        let widths: Vec<f32> = items.iter().map(|(s, _, _)| (measure(s, Ts::new(12.5).medium()) + 22.0).max(54.0)).collect();
+        let total: f32 = widths.iter().sum();
+        let mut x = row.right() - total - 8.0;
+        for ((s, act, sel), w) in items.iter().zip(widths) {
+            let r = R::new(x, row.y + (row.h - 30.0) / 2.0, w, 30.0);
+            let hot = self.hit(r, *act);
+            self.c.fill(r, if *sel { self.p.accent } else if hot { self.p.field } else { self.p.panel });
+            self.c.stroke(r, if *sel { self.p.accent } else { self.p.rule }, 1.0);
+            self.txt(s, r, Ts::new(12.5).medium().center(), if *sel { self.p.on_accent } else { self.p.ink });
+            x += w;
+        }
+    }
+
+    fn stepper(&mut self, row: R, label: &str, value: &str, minus: Act, plus: Act) {
+        self.txt(label, R::new(row.x + 8.0, row.y, row.w * 0.6, row.h), Ts::new(14.0), self.p.ink);
+        let y = row.y + (row.h - 28.0) / 2.0;
+        let plus_r = R::new(row.right() - 36.0, y, 28.0, 28.0);
+        let val_r = R::new(plus_r.x - 64.0, y, 64.0, 28.0);
+        let minus_r = R::new(val_r.x - 28.0, y, 28.0, 28.0);
+        for (r, sym, act) in [(minus_r, "−", minus), (plus_r, "+", plus)] {
+            let hot = self.hit(r, act);
+            self.c.fill(r, if hot { self.p.field } else { self.p.panel });
+            self.c.stroke(r, if hot { self.p.accent } else { self.p.rule }, 1.0);
+            self.txt(sym, r, Ts::new(16.0).center(), self.p.ink);
+        }
+        self.txt(value, val_r, Ts::new(14.0).display().medium().center(), self.p.ink);
+    }
+
+    fn section(&self, x: f32, y: f32, w: f32, title: &str) {
+        self.txt(&title.to_uppercase(), R::new(x, y, w, 20.0), Ts::new(11.0).bold(), self.p.muted);
+        self.c.hline(x, x + w, y + 22.0, self.p.rule);
+    }
+}
+
+pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
+    let lang = a.s.lang;
+    let mut b = B { c, p: pal(a.dark), lang, rtl: lang.is_rtl(), hits: Vec::new(), hover: a.ui.hover, clip: R::new(0.0, MAST_H, w, h - MAST_H) };
+    c.clear(b.p.bg);
+    let tab = a.ui.tab;
+    match tab {
+        Tab::Today => today(&mut b, a, w, h),
+        Tab::Month => month(&mut b, a, w, h),
+        Tab::Qibla => qibla(&mut b, a, w, h),
+        Tab::Place => place(&mut b, a, w, h),
+        Tab::Settings => settings(&mut b, a, w, h),
+    }
+    masthead(&mut b, a, w);
+    a.ui.hits = b.hits;
+}
+
+fn masthead(b: &mut B, a: &App, w: f32) {
+    let c = b.c;
+    c.fill(R::new(0.0, 0.0, w, MAST_H), b.p.panel);
+    c.hline(0.0, w, MAST_H - 0.5, b.p.rule);
+    c.star8(44.0, MAST_H / 2.0, 12.0, b.p.now);
+    c.text("3ibada", R::new(64.0, 0.0, 120.0, MAST_H), Ts::new(24.0).bold().display(), b.p.ink);
+    b.clip = R::new(0.0, 0.0, w, MAST_H);
+    let mut x = 200.0;
+    for t in Tab::ALL {
+        let label = match t { Tab::Today => K::Today, Tab::Month => K::Month, Tab::Qibla => K::Qibla, Tab::Place => K::Place, Tab::Settings => K::Settings };
+        let s = i18n::t(b.lang, label);
+        let tw = measure(s, Ts::new(14.0).medium()) + 28.0;
+        let r = R::new(x, 0.0, tw, MAST_H);
+        let hot = b.hit(r, Act::Tab(t));
+        let active = a.ui.tab == t;
+        b.txt(s, r, Ts::new(14.0).medium().center(), if active { b.p.ink } else if hot { b.p.ink } else { b.p.muted });
+        if active { c.fill(R::new(x + 14.0, MAST_H - 3.0, tw - 28.0, 3.0), b.p.accent); }
+        x += tw;
+    }
+    let city = a.s.location.display(b.lang);
+    let sub = a.today.hijri.format(b.lang);
+    let rt = Ts::new(13.0).bold().right().rtl(b.rtl);
+    c.text(city, R::new(w - 260.0, 10.0, 228.0, 24.0), rt, b.p.ink);
+    c.text(&sub, R::new(w - 260.0, 32.0, 228.0, 20.0), Ts::new(11.5).right().rtl(b.rtl), b.p.muted);
+}
+
+// ---- Today ------------------------------------------------------------------------------
+
+fn today(b: &mut B, a: &App, w: f32, h: f32) {
+    let c = b.c;
+    let al = |ts: Ts| if b.rtl { ts.right() } else { ts };
+    let top = MAST_H + 36.0;
+    let col_w = (w * 0.46).min(440.0);
+    let name = i18n::prayer(b.lang, a.snap.next);
+    b.txt(&i18n::t(b.lang, K::Next).to_uppercase(), R::new(32.0, top, col_w, 20.0), al(Ts::new(11.0).bold()), b.p.muted);
+    let name_ts = if b.rtl { Ts::new(60.0).bold() } else { Ts::new(64.0).bold().display() };
+    b.txt(name, R::new(32.0, top + 24.0, col_w, 84.0), al(name_ts), b.p.ink);
+    c.text(&fmt_hm(a.snap.next_minute, a.s.hour24), R::new(32.0, top + 112.0, col_w, 52.0), al(Ts::new(44.0).light().display()), b.p.accent);
+    let cd = fmt_remaining(a.snap.remaining, true);
+    c.text(&cd, R::new(32.0, top + 168.0, col_w, 44.0), al(Ts::new(30.0).display().medium()), b.p.ink);
+    b.txt(&i18n::remaining_phrase(b.lang, a.snap.remaining), R::new(32.0, top + 212.0, col_w, 22.0), al(Ts::new(13.0)), b.p.muted);
+
+    let bar = R::new(32.0, top + 252.0, col_w, 4.0);
+    c.fill(bar, b.p.rule);
+    c.fill(R::new(bar.x, bar.y, bar.w * a.snap.progress as f32, 4.0), b.p.accent);
+    let since = format!("{} {}", i18n::prayer(b.lang, a.snap.current), "");
+    b.txt(since.trim(), R::new(32.0, bar.y + 10.0, col_w / 2.0, 20.0), Ts::new(11.5), b.p.muted);
+    b.txt(name, R::new(32.0 + col_w / 2.0, bar.y + 10.0, col_w / 2.0, 20.0), Ts::new(11.5).right(), b.p.muted);
+
+    let src = if a.fetching { i18n::t(b.lang, K::Syncing).to_string() } else { i18n::source(b.lang, a.today.source).to_string() };
+    b.txt(&src, R::new(32.0, h - 52.0, col_w, 22.0), Ts::new(12.0), b.p.muted);
+    b.txt(&i18n::t(b.lang, K::Eco), R::new(32.0, h - 32.0, col_w, 20.0), Ts::new(11.0), b.p.muted);
+
+    // Right: the ledger.
+    let rx = 32.0 + col_w + 48.0;
+    let rw = (w - rx - 32.0).max(260.0);
+    let l = crate::views::Look { p: b.p, lang: b.lang, rtl: b.rtl };
+    c.fill(R::new(rx - 1.0, top - 8.0, rw + 2.0, 6.0 * 58.0 + 18.0), b.p.panel);
+    crate::views::ledger(c, a, &l, R::new(rx, top, rw, 6.0 * 58.0), 58.0, 20.0, 26.0);
+    c.hline(rx, rx + rw, top - 0.5, b.p.ink);
+}
+
+// ---- Month ------------------------------------------------------------------------------
+
+fn month(b: &mut B, a: &mut App, w: f32, h: f32) {
+    let (y, m) = a.ui.month;
+    let top = MAST_H + 20.0;
+    let title = format!("{} {}", i18n::month_name(b.lang, m), y);
+    b.txt(&title, R::new(32.0, top, 360.0, 40.0), Ts::new(26.0).bold().display(), b.p.ink);
+    let mut x = w - 32.0;
+    x = b.button_auto(x, top + 5.0, i18n::t(b.lang, K::Export), Act::Export, false);
+    x = b.button_auto(x, top + 5.0, "›", Act::MonthStep(1), false);
+    let _ = b.button_auto(x, top + 5.0, "‹", Act::MonthStep(-1), false);
+    if !a.ui.status.is_empty() {
+        b.txt(&a.ui.status.clone(), R::new(32.0, top + 42.0, w - 64.0, 20.0), Ts::new(11.5), b.p.muted);
+    }
+
+    let table_x = 32.0;
+    let table_w = w - 64.0;
+    let head_y = top + 66.0;
+    let date_w = 150.0;
+    let col_w = (table_w - date_w) / 6.0;
+    let c = b.c;
+    c.hline(table_x, table_x + table_w, head_y + 0.5, b.p.ink);
+    for (i, p) in Prayer::ALL.iter().enumerate() {
+        b.txt(i18n::prayer(b.lang, *p), R::new(table_x + date_w + i as f32 * col_w, head_y, col_w, 28.0), Ts::new(12.0).bold().right(), b.p.muted);
+    }
+    let body = R::new(0.0, head_y + 30.0, w, h - head_y - 30.0);
+    let days = a.store.month(&a.s.location, y, m, a.pc_offset);
+    let row_h = 30.0;
+    let total = days.len() as f32 * row_h;
+    a.ui.content_h[0] = total;
+    let max_scroll = (total - body.h + 12.0).max(0.0);
+    a.ui.scroll[0] = a.ui.scroll[0].clamp(0.0, max_scroll);
+    c.clip(body);
+    for (i, d) in days.iter().enumerate() {
+        let ry = body.y + i as f32 * row_h - a.ui.scroll[0];
+        if ry + row_h < body.y || ry > body.bottom() { continue; }
+        let is_today = d.date == a.now.date;
+        if is_today { c.fill(R::new(table_x, ry, table_w, row_h), b.p.panel); c.fill(R::new(table_x, ry + 4.0, 3.0, row_h - 8.0), b.p.now); }
+        c.hline(table_x, table_x + table_w, ry + row_h - 0.5, b.p.rule);
+        let label = format!("{} {}", i18n::weekday(b.lang, d.date.weekday()), d.date.d);
+        let weekend = d.date.weekday() == 4; // Friday
+        b.txt(&label, R::new(table_x + 12.0, ry, date_w, row_h), Ts::new(13.0).medium(), if weekend { b.p.accent } else { b.p.ink });
+        for (i, p) in Prayer::ALL.iter().enumerate() {
+            let col = if *p == Prayer::Chorouq { b.p.muted } else { b.p.ink };
+            c.text(&fmt_hm(d.time(*p), a.s.hour24), R::new(table_x + date_w + i as f32 * col_w, ry, col_w, row_h), Ts::new(14.0).display().right(), col);
+        }
+    }
+    c.unclip();
+}
+
+// ---- Qibla ------------------------------------------------------------------------------
+
+fn qibla(b: &mut B, a: &App, w: f32, h: f32) {
+    let c = b.c;
+    let q = crate::qibla::compute(a.s.location.lat, a.s.location.lon);
+    let area_h = h - MAST_H;
+    let radius = (area_h / 2.0 - 40.0).clamp(90.0, 190.0);
+    let (cx, cy) = (32.0 + radius + 24.0, MAST_H + area_h / 2.0);
+    c.circle(cx, cy, radius, b.p.ink, 1.5);
+    c.circle(cx, cy, radius - 26.0, b.p.rule, 1.0);
+    for i in 0..72 {
+        let ang = (i as f32 * 5.0).to_radians();
+        let len = if i % 9 == 0 { 14.0 } else if i % 3 == 0 { 8.0 } else { 4.0 };
+        let (s, co) = ang.sin_cos();
+        c.line(cx + (radius - len) * s, cy - (radius - len) * co, cx + radius * s, cy - radius * co, if i % 9 == 0 { b.p.ink } else { b.p.muted }, 1.0);
+    }
+    for (label, ang) in [("N", 0.0f32), ("E", 90.0), ("S", 180.0), ("W", 270.0)] {
+        let (s, co) = ang.to_radians().sin_cos();
+        let (lx, ly) = (cx + (radius + 16.0) * s, cy - (radius + 16.0) * co);
+        c.text(label, R::new(lx - 12.0, ly - 10.0, 24.0, 20.0), Ts::new(12.0).bold().display().center(), if label == "N" { b.p.now } else { b.p.muted });
+    }
+    let (s, co) = (q.bearing as f32).to_radians().sin_cos();
+    c.line(cx, cy, cx + (radius - 24.0) * s, cy - (radius - 24.0) * co, b.p.accent, 3.0);
+    let (kx, ky) = (cx + (radius - 14.0) * s, cy - (radius - 14.0) * co);
+    c.fill(R::new(kx - 9.0, ky - 9.0, 18.0, 18.0), b.p.now);
+    c.fill(R::new(kx - 4.0, ky - 4.0, 8.0, 8.0), b.p.panel);
+    c.disc(cx, cy, 5.0, b.p.ink);
+
+    let rx = cx + radius + 80.0;
+    let rw = (w - rx - 32.0).max(220.0);
+    b.txt(&i18n::t(b.lang, K::Bearing).to_uppercase(), R::new(rx, cy - 110.0, rw, 20.0), Ts::new(11.0).bold(), b.p.muted);
+    c.text(&format!("{:.1}°", q.bearing), R::new(rx, cy - 86.0, rw, 80.0), Ts::new(64.0).bold().display(), b.p.ink);
+    c.text(q.cardinal, R::new(rx, cy - 6.0, rw, 34.0), Ts::new(24.0).display().medium(), b.p.accent);
+    b.txt(&i18n::t(b.lang, K::Distance).to_uppercase(), R::new(rx, cy + 44.0, rw, 20.0), Ts::new(11.0).bold(), b.p.muted);
+    c.text(&format!("{} km", group(q.distance_km as i64)), R::new(rx, cy + 64.0, rw, 36.0), Ts::new(24.0).display().medium(), b.p.ink);
+    b.txt(a.s.location.display(b.lang), R::new(rx, cy + 104.0, rw, 22.0), Ts::new(13.0), b.p.muted);
+}
+
+fn group(n: i64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 { out.push(' '); }
+        out.push(ch);
+    }
+    out
+}
+
+// ---- Place ------------------------------------------------------------------------------
+
+fn place(b: &mut B, a: &mut App, w: f32, h: f32) {
+    let c = b.c;
+    let col_l = R::new(32.0, 0.0, 372.0, 0.0);
+    let list_top = EDIT.bottom() + 12.0;
+    let list = R::new(col_l.x, list_top, col_l.w, h - list_top - 12.0);
+    let loc = a.s.location.clone();
+
+    c.fill(EDIT, b.p.field);
+    c.stroke(EDIT, b.p.rule, 1.0);
+    // Left: results list with its own scroll.
+    let mut rows: Vec<(Option<usize>, Option<usize>, bool)> = Vec::new(); // (city idx, world idx, header)
+    let city_rows = a.ui.results.clone();
+    let world_len = a.ui.online.len();
+    let row_h = 40.0;
+    let mut total = 0.0;
+    if !city_rows.is_empty() { rows.push((None, None, true)); total += 28.0; }
+    for i in &city_rows { rows.push((Some(*i), None, false)); total += row_h; }
+    if world_len > 0 { rows.push((None, Some(usize::MAX), true)); total += 28.0; }
+    for i in 0..world_len { rows.push((None, Some(i), false)); total += row_h; }
+    a.ui.content_h[1] = total;
+    a.ui.scroll[1] = a.ui.scroll[1].clamp(0.0, (total - list.h).max(0.0));
+
+    let saved = b.clip;
+    b.clip = list;
+    c.clip(list);
+    let mut y = list.y - a.ui.scroll[1];
+    if rows.is_empty() { b.txt(i18n::t(b.lang, K::NoResults), R::new(list.x, list.y + 8.0, list.w, 24.0), Ts::new(13.0), b.p.muted); }
+    for (ci, wi, header) in rows {
+        if header {
+            let label = if ci.is_none() && wi == Some(usize::MAX) { K::Worldwide } else { K::Official };
+            if y + 28.0 > list.y && y < list.bottom() { b.txt(&i18n::t(b.lang, label).to_uppercase(), R::new(list.x, y, list.w, 28.0), Ts::new(11.0).bold(), b.p.muted); }
+            y += 28.0;
+            continue;
+        }
+        let r = R::new(list.x, y, list.w, row_h);
+        if let Some(i) = ci {
+            let city = &CITIES[i];
+            let sel = loc.morocco && loc.code == city.code;
+            let hot = b.hit(r, Act::City(i));
+            if sel || hot { c.fill(r, if sel { b.p.panel } else { b.p.field }); }
+            if sel { c.fill(R::new(r.x, r.y + 6.0, 3.0, r.h - 12.0), b.p.now); }
+            let primary = if b.rtl { city.ar } else { city.name };
+            b.txt(primary, R::new(r.x + 12.0, r.y, r.w * 0.55, r.h), Ts::new(14.0).medium(), b.p.ink);
+            c.text(city.region, R::new(r.x + r.w * 0.5, r.y, r.w * 0.5 - 8.0, r.h), Ts::new(11.0).right(), b.p.muted);
+        } else if let Some(i) = wi {
+            let item = &a.ui.online[i];
+            let sel = !loc.morocco && (loc.lat - item.lat).abs() < 0.01 && (loc.lon - item.lon).abs() < 0.01;
+            let hot = b.hit(r, Act::World(i));
+            if sel || hot { c.fill(r, if sel { b.p.panel } else { b.p.field }); }
+            if sel { c.fill(R::new(r.x, r.y + 6.0, 3.0, r.h - 12.0), b.p.now); }
+            b.txt(item.display(b.lang), R::new(r.x + 12.0, r.y, r.w * 0.55, r.h), Ts::new(14.0).medium(), b.p.ink);
+            c.text(&item.country, R::new(r.x + r.w * 0.5, r.y, r.w * 0.5 - 8.0, r.h), Ts::new(11.0).right(), b.p.muted);
+        }
+        c.hline(r.x, r.right(), r.bottom() - 0.5, b.p.rule);
+        y += row_h;
+    }
+    c.unclip();
+    b.clip = saved;
+    b.button_auto(col_l.right(), MAST_H + 18.0, i18n::t(b.lang, K::SearchOnline), Act::SearchOnline, false);
+    b.txt(i18n::t(b.lang, K::SearchHint), R::new(32.0, MAST_H + 18.0, 220.0, 30.0), Ts::new(11.5), b.p.muted);
+
+    // Right: the chosen place, method, school, offsets.
+    let rx = 448.0;
+    let rw = (w - rx - 32.0).max(300.0);
+    let pane = R::new(rx, MAST_H, rw + 32.0, h - MAST_H);
+    b.clip = pane;
+    c.clip(pane);
+    let mut y = MAST_H + 24.0 - a.ui.scroll[2];
+    let top_y = y;
+    b.txt(&loc.display(b.lang).to_string(), R::new(rx, y, rw, 40.0), Ts::new(28.0).bold().display(), b.p.ink);
+    y += 42.0;
+    let coords = format!("{:.4}°, {:.4}°   {}", loc.lat, loc.lon, if loc.morocco { format!("Habous #{}", loc.code) } else { loc.country.clone() });
+    c.text(&coords, R::new(rx, y, rw, 22.0), Ts::new(12.0).display(), b.p.muted);
+    y += 36.0;
+
+    if loc.morocco {
+        b.txt(i18n::source(b.lang, Source::Habous), R::new(rx, y, rw, 24.0), Ts::new(13.0).medium(), b.p.accent);
+        y += 40.0;
+    } else {
+        b.section(rx, y, rw, i18n::t(b.lang, K::Method));
+        y += 30.0;
+        for m in Method::ALL {
+            let r = R::new(rx, y, rw, 26.0);
+            let sel = loc.method == m;
+            let hot = b.hit(r, Act::Method(m));
+            if sel || hot { c.fill(r, if sel { b.p.panel } else { b.p.field }); }
+            if sel { c.fill(R::new(r.x, r.y + 4.0, 3.0, r.h - 8.0), b.p.now); }
+            c.text(m.label(), R::new(r.x + 12.0, r.y, r.w - 12.0, r.h), Ts::new(13.0).medium(), if sel { b.p.ink } else { b.p.muted });
+            y += 26.0;
+        }
+        y += 14.0;
+    }
+    b.seg(R::new(rx, y, rw, 44.0), i18n::t(b.lang, K::AsrSchool), &[
+        (i18n::t(b.lang, K::AsrStandard).to_string(), Act::Asr(false), !loc.asr_hanafi),
+        (i18n::t(b.lang, K::AsrHanafi).to_string(), Act::Asr(true), loc.asr_hanafi),
+    ]);
+    y += 52.0;
+    b.section(rx, y, rw, i18n::t(b.lang, K::Offsets));
+    y += 30.0;
+    for (i, p) in Prayer::ALL.iter().enumerate() {
+        let v = loc.offsets[i];
+        b.stepper(R::new(rx, y, rw, 34.0), i18n::prayer(b.lang, *p), &format!("{:+}", v), Act::Offset(i, -1), Act::Offset(i, 1));
+        y += 34.0;
+    }
+    a.ui.content_h[2] = y - top_y;
+    c.unclip();
+    a.ui.scroll[2] = a.ui.scroll[2].clamp(0.0, (a.ui.content_h[2] - pane.h + 48.0).max(0.0));
+}
+
+// ---- Settings ---------------------------------------------------------------------------
+
+fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
+    let s = a.s.clone();
+    let colw = (w - 64.0).min(720.0);
+    let x = 32.0;
+    let mut y = MAST_H + 16.0 - a.ui.scroll[0];
+    let top = y;
+    let c = b.c;
+    c.clip(b.clip);
+    let rh = 46.0;
+    let lg = b.lang;
+
+    b.section(x, y, colw, i18n::t(lg, K::Display)); y += 30.0;
+    b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Language), &[
+        ("English".into(), Act::Lang(Lang::En), s.lang == Lang::En),
+        ("Français".into(), Act::Lang(Lang::Fr), s.lang == Lang::Fr),
+        ("العربية".into(), Act::Lang(Lang::Ar), s.lang == Lang::Ar),
+    ]); y += rh;
+    b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Theme), &[
+        (i18n::t(lg, K::ThemeSystem).into(), Act::Theme(Theme::System), s.theme == Theme::System),
+        (i18n::t(lg, K::ThemeLight).into(), Act::Theme(Theme::Light), s.theme == Theme::Light),
+        (i18n::t(lg, K::ThemeDark).into(), Act::Theme(Theme::Dark), s.theme == Theme::Dark),
+    ]); y += rh;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Hour24), s.hour24, Act::Hour24); y += rh + 18.0;
+
+    b.section(x, y, colw, i18n::t(lg, K::Pill)); y += 30.0;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Pill), s.pill_enabled, Act::Pill); y += rh;
+    b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::PillShift), &format!("{} px", s.pill_offset), Act::PillShift(-8), Act::PillShift(8)); y += rh + 18.0;
+
+    b.section(x, y, colw, i18n::t(lg, K::Widget)); y += 30.0;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Widget), s.widget_enabled, Act::Widget); y += rh;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::WidgetLock), s.widget_locked, Act::WidgetLock); y += rh;
+    b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::WidgetOpacity), &format!("{}%", s.widget_opacity), Act::Opacity(-5), Act::Opacity(5)); y += rh + 18.0;
+
+    b.section(x, y, colw, i18n::t(lg, K::Notifications)); y += 30.0;
+    b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Sound), &[
+        (i18n::t(lg, K::SoundMelodic).into(), Act::SoundMode(Sound::Melodic), s.sound == Sound::Melodic),
+        (i18n::t(lg, K::SoundChime).into(), Act::SoundMode(Sound::Chime), s.sound == Sound::Chime),
+        (i18n::t(lg, K::SoundCustom).into(), Act::SoundMode(Sound::Custom), s.sound == Sound::Custom),
+        (i18n::t(lg, K::SoundSilent).into(), Act::SoundMode(Sound::Silent), s.sound == Sound::Silent),
+    ]); y += rh;
+    let mut bx = x + colw - 8.0;
+    bx = b.button_auto(bx, y + 8.0, i18n::t(lg, K::Test), Act::TestSound, false);
+    if s.sound == Sound::Custom {
+        bx = b.button_auto(bx, y + 8.0, i18n::t(lg, K::Choose), Act::ChooseSound, false);
+        let file = s.custom_sound.as_deref().map(|p| p.rsplit('\\').next().unwrap_or(p)).unwrap_or(i18n::t(lg, K::FileNone));
+        b.txt(file, R::new(x + 8.0, y, (bx - x - 16.0).max(40.0), 46.0), Ts::new(12.0), b.p.muted);
+    }
+    y += rh;
+    b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::Reminder), &format!("{}", s.reminder_min), Act::Reminder(-5), Act::Reminder(5)); y += rh;
+    b.txt(i18n::t(lg, K::Alerts), R::new(x + 8.0, y, 240.0, 40.0), Ts::new(14.0), b.p.ink);
+    let chip_w = (colw - 8.0) / 6.0;
+    for (i, p) in Prayer::ALL.iter().enumerate() {
+        let r = R::new(x + i as f32 * chip_w, y + 38.0, chip_w - 6.0, 32.0);
+        let on = s.alerts[i];
+        let hot = b.hit(r, Act::Alert(i));
+        c.fill(r, if on { b.p.accent } else if hot { b.p.field } else { b.p.panel });
+        c.stroke(r, if on { b.p.accent } else { b.p.rule }, 1.0);
+        b.txt(i18n::prayer(lg, *p), r, Ts::new(12.0).medium().center(), if on { b.p.on_accent } else { b.p.muted });
+    }
+    y += 70.0 + 18.0;
+
+    b.section(x, y, colw, i18n::t(lg, K::LockScreen)); y += 30.0;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::LockSync), s.lock_enabled, Act::LockToggle); y += rh;
+    b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Place), &[
+        (i18n::t(lg, K::LockRight).into(), Act::LockPlace(LockPlace::Right), s.lock_place == LockPlace::Right),
+        (i18n::t(lg, K::LockLeft).into(), Act::LockPlace(LockPlace::Left), s.lock_place == LockPlace::Left),
+    ]); y += rh;
+    let mut bx = x + colw - 8.0;
+    bx = b.button_auto(bx, y + 8.0, i18n::t(lg, K::LockRestore), Act::LockRestore, false);
+    let _ = b.button_auto(bx, y + 8.0, i18n::t(lg, K::LockApply), Act::LockApply, true);
+    y += rh;
+    b.txt(i18n::t(lg, K::LockNote), R::new(x + 8.0, y, colw - 16.0, 36.0), Ts::new(12.0), b.p.muted); y += 34.0;
+    if !a.ui.status.is_empty() { let st = a.ui.status.clone(); b.txt(&st, R::new(x + 8.0, y, colw - 16.0, 24.0), Ts::new(12.0).medium(), b.p.accent); }
+    y += 36.0;
+
+    b.section(x, y, colw, i18n::t(lg, K::Startup)); y += 30.0;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Autostart), s.autostart, Act::Autostart); y += rh + 24.0;
+
+    a.ui.content_h[0] = y - top;
+    c.unclip();
+    a.ui.scroll[0] = a.ui.scroll[0].clamp(0.0, (a.ui.content_h[0] - (h - MAST_H) + 32.0).max(0.0));
+}
+
+#[allow(dead_code)]
+fn _unused(_: Date) {}

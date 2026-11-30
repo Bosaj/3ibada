@@ -1,79 +1,57 @@
-# ۞ 3ibada (عبادة) — Native Windows 11 Salat Studio, Taskbar Pill & Lock Screen Widget
+# 3ibada (عبادة)
 
 **Download page:** <https://bosaj.github.io/3ibada/> (direct download of the latest release, with install steps)
 
-**3ibada** (`عبادة`) is a fast, ultra-lightweight, zero-battery-drain native Windows 11 desktop application and multi-widget suite inspired by **Salaat First** (*الصلاة أولا*). Built natively on **.NET 10 (WPF + Win32 + WinRT)** with **zero Electron/Chromium bloat**, it delivers official **Moroccan Ministry of Habous and Islamic Affairs** (`habous.gov.ma`) prayer timetables across all **190 Moroccan cities**, official Moroccan crescent moon-sighting Hijri dates, and worldwide prayer schedules (`AlAdhan API` + a 100% offline astronomical engine).
+Next prayer time on your Windows taskbar. One small native program, written in Rust.
 
----
+| | |
+|---|---|
+| Size | about 0.6 MB, a single `3ibada.exe` |
+| Idle memory | about 14 MB working set (5.5 MB private) |
+| Idle CPU | 0 ms over 30 s, measured |
+| Data | Ministry of Habous timetable for 190 Moroccan cities, AlAdhan for the world, offline engine as backup |
+| Languages | English, Français, العربية |
+| Windows | 11 tested. 10 expected. 8.1 possible, see the wiki |
 
-## ✨ Highlights
+The design is a railway departures board: flat paper or ink, hairline rules, tabular numerals, one saffron marker on the next prayer. No glass, no gradients, no animation.
 
-### 1. Four Integrated Native Windows 11 Surfaces
-- **Windows 11 Taskbar Pill Widget**: Borderless, DPI-aware (`PerMonitorV2`) machined capsule anchored cleanly beside your Windows 11 system tray (`Shell_TrayWnd` / `TrayNotifyWnd`). Displays the Moroccan *Rub el Hizb* (`۞`) emblem, upcoming Salat, scheduled time, live countdown, and solar progress hairline. Automatically hides during fullscreen games or video playback.
-- **Origin-Anchored Taskbar Flyout**: Clicking the taskbar pill pops open a snappy (`160ms` cubic ease-out) schedule card directly above the taskbar with today's 6 timings, Hijri crescent badge, and 1-click Lock Screen sync.
-- **Windows 11 Lock Screen Live Widget**: Uses WinRT `Windows.System.UserProfile.LockScreen` + offscreen vector rendering to composite a glassmorphic *Salaat First* timetable card onto your Lock Screen wallpaper (safely backing up and restoring your original wallpaper on demand). Re-renders **only 6 times per day** at prayer transitions (`0.00%` continuous battery drain).
-- **Pinnable Desktop Widget & Full Studio**: Translucent floating desktop companion card (with opacity control and click-through lock) paired with the full **3ibada Studio** featuring an interactive **Qibla Great-Circle Compass**, **30-day Monthly Timetable + CSV Export**, per-prayer **`± min` offsets**, synthesized **Moroccan Maqam Hijaz** Adhan chimes (or custom MP3/WAV), and full **English / Français / العربية (RTL)** localization.
+## What you get
 
-### 2. Multi-Tier Salat & Hijri Pipeline (Morocco + Worldwide + Offline)
-| Tier | Coverage | Source | Network Cost |
-| :--- | :--- | :--- | :--- |
-| **Tier 1 (Primary Morocco)** | All **190 Official Moroccan Cities** + Moon-Sighting Hijri | `habous.gov.ma/data/horaires-YYYY-MM.js` & `hijri.js` | **1 request / month** (disk-cached) |
-| **Tier 2 (Worldwide & Future Months)** | Any city or coordinate on Earth (14 global conventions incl. Method `21` Morocco, MWL, UOIF, ISNA, Umm Al-Qura, Diyanet) | `api.aladhan.com/v1/calendar` + `Open-Meteo Geocoding` | **1 request / month** (disk-cached) |
-| **Tier 3 (100% Offline Fallback)** | Global coordinates, Maliki/Shafi'i & Hanafi Asr, High-Latitude Seventh-of-Night rule, Great-Circle Qibla | Built-in `AstronomicalPrayerCalculator` | **Zero network** (`< 0.05 ms`) |
+- **Taskbar pill** beside the tray: next prayer, time, time left, progress line. Click for the flyout, Shift + drag to move.
+- **Flyout** with all six times and the Hijri date.
+- **Desktop widget**, pinnable, adjustable opacity.
+- **Studio**: Today, Month (with CSV export), Qibla compass, Place search, Settings.
+- **Lock screen card**, drawn mid-screen at the side so it never covers the Windows 11 weather widget or status icons. Original picture is backed up and restorable.
+- **Alerts**: banner and adhan sound at the prayer time, silent reminder before it.
 
-### 3. Engineered for Zero Battery Drain
-- **Single Native Process**: ~20–38 MB working set when minimized to Taskbar/Desktop widgets (compared to 150–300 MB for WebView2/Electron apps).
-- **Minute-Aligned Sleep Timer**: Sleeps until the exact start of each wall-clock minute (`60s` cadence -> `0.00%` idle CPU) when minimized, switching to `1s` tabular countdown only in the final 90 seconds before Adhan or while Studio/Flyout is open.
-- **Modern Standby & Session Lock Aware**: Hooks `PowerModeChanged` and `SessionSwitch` to halt UI ticks completely while the screen is locked or suspended, recalculating immediately upon wake.
+## Build and run
 
----
-
-## 🚀 Build & Run
-
-### Prerequisites
-- Windows 10 / Windows 11 (`x64` or `ARM64`)
-- [.NET 10 SDK](https://dotnet.microsoft.com/) (`10.0` with Windows Desktop workload)
-
-### Run Tests
 ```powershell
-dotnet test tests/Ibada.Tests/Ibada.Tests.csproj -c Release
+cd native
+cargo test
+cargo build --release
+.\target\release\3ibada.exe
 ```
 
-### Build & Launch
-```powershell
-dotnet run --project src/Ibada.App/Ibada.App.csproj -c Release
-```
+Needs Rust and the Visual Studio C++ Build Tools. Flags: `--background`, `--tab=<today|month|qibla|place|settings>`, `--flyout`.
 
-### Publish Standalone Single-File Binary
-```powershell
-dotnet publish src/Ibada.App/Ibada.App.csproj -c Release -r win-x64 -o publish
-.\publish\3ibada.exe
-```
+## Documentation
 
-> **Tip:** Hold `Shift` + Left-Drag on the **Taskbar Pill** to slide it horizontally along your Windows 11 taskbar, or fine-tune its exact pixel offset inside **Taskbar & Lock Screen** settings.
+The full guide is in the project wiki (`3ibada.wiki`): installation, features, data sources, performance, Windows compatibility, design system, architecture, troubleshooting and roadmap.
 
----
-
-## 🏛️ Architecture
+## Repository layout
 
 ```text
-3ibada/
-├── src/
-│   ├── Ibada.Core/                  # Zero-UI portable Salat, Habous, AlAdhan & Qibla library
-│   │   ├── Calculation/             # NOAA/Meeus solar coordinates, 14 conventions, Qibla Haversine
-│   │   ├── Catalog/                 # All 190 official Habous cities (AR/FR/EN) + World presets
-│   │   ├── Models/                  # Immutable domain records & settings schema
-│   │   ├── Providers/               # Habous JS parser, AlAdhan client, Open-Meteo geocoder
-│   │   ├── Services/                # Tiered cache/fallback orchestrator & countdown engine
-│   │   └── Storage/                 # LocalAppData JSON settings & monthly timetable cache
-│   └── Ibada.App/                   # Native Windows 11 WPF + Win32 + WinRT client
-│       ├── Native/                  # 3-tier Shell_TrayWnd taskbar slot & fullscreen game detector
-│       ├── Services/                # Eco-Timer coordinator, LockScreen compositor, Hijaz audio
-│       ├── Themes/                  # Zellige Obsidian (dark) & Fès Alabaster (light) design tokens
-│       └── Windows/                 # Studio, Taskbar Pill, Flyout, Desktop Card, Adhan Banner
-└── tests/
-    └── Ibada.Tests/                 # xUnit suite covering catalog, Habous, AlAdhan, Qibla & math
+native/     Rust version 2 (current)
+src/        first version, .NET 10 WPF (kept for reference)
+tests/      tests of the .NET version
+docs/       original design spec and plan
 ```
 
-## 📄 License
-MIT © Oussama Elhadji (`@Bosaj`)
+## Status
+
+Not in version 2 yet: a tested Windows 10 run, a Windows 8.1 build, a fully mirrored right-to-left Studio. See the Roadmap page.
+
+## License
+
+MIT, Oussama Elhadji (`@Bosaj`)

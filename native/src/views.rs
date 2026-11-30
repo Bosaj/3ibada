@@ -1,0 +1,208 @@
+//! Drawing for the small surfaces: taskbar pill, flyout, desktop widget, adhan banner.
+//! One visual idea throughout: a railway departures board. Flat paper, ink, hairline rules,
+//! tabular numerals, a single saffron marker for "next".
+use crate::app::App;
+use crate::countdown::fmt_remaining;
+use crate::gfx::*;
+use crate::i18n::{self, K};
+use crate::model::*;
+use crate::time::fmt_hm;
+
+pub struct Look { pub p: Pal, pub lang: Lang, pub rtl: bool }
+
+pub fn look(a: &App) -> Look { Look { p: pal(a.dark), lang: a.s.lang, rtl: a.s.lang.is_rtl() } }
+
+/// Prayer names are drawn in the body face when Arabic (the display face has no Arabic glyphs).
+fn name_ts(size: f32, rtl: bool) -> Ts {
+    let t = Ts::new(size).bold().rtl(rtl);
+    if rtl { t } else { t.display() }
+}
+
+fn upper_if_latin(s: &str, rtl: bool) -> String { if rtl { s.to_string() } else { s.to_uppercase() } }
+
+// ---- taskbar pill -----------------------------------------------------------------------
+
+struct Seg { text: String, ts: Ts, color: Rgb, w: f32 }
+
+fn pill_segments(a: &App, l: &Look) -> Vec<Seg> {
+    let l = &Look { p: pal(a.taskbar_dark), lang: l.lang, rtl: l.rtl };
+    let name = upper_if_latin(i18n::prayer(l.lang, a.snap.next), l.rtl);
+    let time = fmt_hm(a.snap.next_minute, a.s.hour24);
+    let rem = fmt_remaining(a.snap.remaining, false);
+    let mk = |text: String, ts: Ts, color: Rgb| { let w = measure(&text, ts) + 1.0; Seg { text, ts, color, w } };
+    vec![
+        mk(name, name_ts(12.0, l.rtl), l.p.muted),
+        mk(time, Ts::new(17.0).bold().display(), l.p.ink),
+        mk(rem, Ts::new(12.0).display(), l.p.accent),
+    ]
+}
+
+pub fn pill_size(a: &App, bar_dip: f32) -> (f32, f32) {
+    let l = look(a);
+    let segs = pill_segments(a, &l);
+    let w = 12.0 + 14.0 + 8.0 + segs.iter().map(|s| s.w).sum::<f32>() + 8.0 * (segs.len() as f32 - 1.0) + 12.0;
+    (w.ceil(), (bar_dip - 6.0).clamp(26.0, 36.0))
+}
+
+pub fn draw_pill(c: &Canvas, a: &App, w: f32, h: f32) {
+    // The pill belongs to the taskbar, so it follows the taskbar theme, not the app theme.
+    let l = Look { p: pal(a.taskbar_dark), lang: a.s.lang, rtl: a.s.lang.is_rtl() };
+    c.clear(l.p.panel);
+    c.stroke(R::new(0.0, 0.0, w, h), l.p.rule, 1.0);
+    let segs = pill_segments(a, &l);
+    let cy = h / 2.0 - 1.0;
+    let mut x = if l.rtl { w - 12.0 } else { 12.0 };
+    let star_x = if l.rtl { x - 7.0 } else { x + 7.0 };
+    c.star8(star_x, cy, 7.0, l.p.now);
+    x = if l.rtl { x - 14.0 - 8.0 } else { x + 14.0 + 8.0 };
+    for s in &segs {
+        let r = if l.rtl { R::new(x - s.w, 0.0, s.w, h - 2.0) } else { R::new(x, 0.0, s.w, h - 2.0) };
+        c.text(&s.text, r, s.ts, s.color);
+        x = if l.rtl { x - s.w - 8.0 } else { x + s.w + 8.0 };
+    }
+    // Progress hairline: how far through the gap between the last and the next prayer.
+    c.fill(R::new(0.0, h - 2.0, w, 2.0), l.p.rule);
+    let pw = (w * a.snap.progress as f32).clamp(0.0, w);
+    c.fill(if l.rtl { R::new(w - pw, h - 2.0, pw, 2.0) } else { R::new(0.0, h - 2.0, pw, 2.0) }, l.p.accent);
+}
+
+// ---- shared ledger ----------------------------------------------------------------------
+
+pub fn ledger(c: &Canvas, a: &App, l: &Look, r: R, row_h: f32, name_sz: f32, time_sz: f32) {
+    let now_min = (a.now.secs / 60) as u16;
+    for (i, p) in Prayer::ALL.iter().enumerate() {
+        let y = r.y + i as f32 * row_h;
+        let t = a.today.time(*p);
+        let is_next = a.snap.next == *p && a.snap.next_minute == t;
+        let passed = !is_next && t <= now_min;
+        let marker = *p == Prayer::Chorouq;
+        let ink = if is_next { l.p.ink } else if passed || marker { l.p.muted } else { l.p.ink };
+
+        c.hline(r.x, r.right(), y + row_h - 0.5, l.p.rule);
+        if is_next {
+            let bx = if l.rtl { r.right() - 3.0 } else { r.x };
+            c.fill(R::new(bx, y + 6.0, 3.0, row_h - 13.0), l.p.now);
+        }
+        let name = i18n::prayer(l.lang, *p);
+        let name_ts = if marker { Ts::new(name_sz - 2.0).rtl(l.rtl) } else { name_ts(name_sz, l.rtl) };
+        let time = fmt_hm(t, a.s.hour24);
+        let tts = Ts::new(time_sz).display().medium();
+        let inset = 14.0;
+        if l.rtl {
+            c.text(name, R::new(r.x + r.w * 0.45, y, r.w * 0.55 - inset, row_h), name_ts.right(), ink);
+            c.text(&time, R::new(r.x + inset, y, r.w * 0.45, row_h), tts, ink);
+        } else {
+            c.text(name, R::new(r.x + inset, y, r.w * 0.55, row_h), name_ts, ink);
+            c.text(&time, R::new(r.x + r.w * 0.45, y, r.w * 0.55 - inset, row_h), tts.right(), ink);
+        }
+    }
+}
+
+fn header(c: &Canvas, a: &App, l: &Look, w: f32, h: f32) {
+    let city = a.s.location.display(l.lang).to_string();
+    let wd = i18n::weekday(l.lang, a.today.date.weekday());
+    let hijri = a.today.hijri.format(l.lang);
+    let date = format!("{} {} {}", wd, a.today.date.d, i18n::month_name(l.lang, a.today.date.m));
+    let (left_sz, right_sz) = (Ts::new(14.0).bold().rtl(l.rtl), Ts::new(11.5).rtl(l.rtl));
+    let pad = 16.0;
+    let half = (w - 2.0 * pad) * 0.55;
+    if l.rtl {
+        c.text(&city, R::new(w - pad - half, 6.0, half, h * 0.5), left_sz.right(), l.p.ink);
+        c.text(&hijri, R::new(w - pad - half, h * 0.5 - 2.0, half, h * 0.45), right_sz.right(), l.p.muted);
+        c.text(&date, R::new(pad, 6.0, w - 2.0 * pad - half, h * 0.5), right_sz, l.p.muted);
+    } else {
+        c.text(&city, R::new(pad, 6.0, half, h * 0.5), left_sz, l.p.ink);
+        c.text(&hijri, R::new(pad, h * 0.5 - 2.0, half, h * 0.45), right_sz, l.p.muted);
+        c.text(&date, R::new(w - pad - (w - 2.0 * pad - half), 6.0, w - 2.0 * pad - half, h * 0.5), right_sz.right(), l.p.muted);
+    }
+    c.hline(0.0, w, h - 0.5, l.p.rule);
+}
+
+fn hero(c: &Canvas, a: &App, l: &Look, r: R, name_sz: f32, time_sz: f32) {
+    let label = upper_if_latin(i18n::t(l.lang, K::Next), l.rtl);
+    let name = i18n::prayer(l.lang, a.snap.next);
+    let time = fmt_hm(a.snap.next_minute, a.s.hour24);
+    let phrase = i18n::remaining_phrase(l.lang, a.snap.remaining);
+    let pad = 16.0;
+    let (lx, lw) = (r.x + pad, r.w - 2.0 * pad);
+    let label_ts = Ts::new(10.5).bold().rtl(l.rtl);
+    if l.rtl {
+        c.text(&label, R::new(lx, r.y + 4.0, lw, 16.0), label_ts.right(), l.p.muted);
+        c.text(name, R::new(lx + lw * 0.5, r.y + 18.0, lw * 0.5, 34.0), name_ts(name_sz, true).right(), l.p.ink);
+        c.text(&time, R::new(lx, r.y + 18.0, lw * 0.5, 34.0), Ts::new(time_sz).bold().display(), l.p.accent);
+        c.text(&phrase, R::new(lx, r.y + 52.0, lw, 18.0), Ts::new(12.0).rtl(true).right(), l.p.muted);
+    } else {
+        c.text(&label, R::new(lx, r.y + 4.0, lw, 16.0), label_ts, l.p.muted);
+        c.text(name, R::new(lx, r.y + 18.0, lw * 0.5, 34.0), name_ts(name_sz, false), l.p.ink);
+        c.text(&time, R::new(lx + lw * 0.5, r.y + 18.0, lw * 0.5, 34.0), Ts::new(time_sz).bold().display().right(), l.p.accent);
+        c.text(&phrase, R::new(lx, r.y + 52.0, lw, 18.0), Ts::new(12.0), l.p.muted);
+    }
+}
+
+// ---- flyout -----------------------------------------------------------------------------
+
+pub const FLYOUT_W: f32 = 304.0;
+pub const FLYOUT_H: f32 = 56.0 + 78.0 + 6.0 * 32.0 + 42.0;
+pub const FLYOUT_FOOT: f32 = 42.0;
+
+pub fn draw_flyout(c: &Canvas, a: &App, w: f32, h: f32) {
+    let l = look(a);
+    c.clear(l.p.panel);
+    header(c, a, &l, w, 56.0);
+    hero(c, a, &l, R::new(0.0, 60.0, w, 74.0), 26.0, 26.0);
+    ledger(c, a, &l, R::new(0.0, 134.0, w, 192.0), 32.0, 14.0, 15.0);
+    let fy = h - FLYOUT_FOOT;
+    c.fill(R::new(0.0, fy, w, FLYOUT_FOOT), l.p.bg);
+    c.hline(0.0, w, fy + 0.5, l.p.rule);
+    let open = i18n::t(l.lang, K::OpenStudio);
+    let src = i18n::source(l.lang, a.today.source);
+    let ts = Ts::new(12.5).bold().rtl(l.rtl);
+    if l.rtl {
+        c.text(open, R::new(w - 16.0 - 150.0, fy, 150.0, FLYOUT_FOOT), ts.right(), l.p.accent);
+        c.text(src, R::new(10.0, fy, w - 190.0, FLYOUT_FOOT), Ts::new(10.5).rtl(true), l.p.muted);
+    } else {
+        c.text(open, R::new(16.0, fy, 150.0, FLYOUT_FOOT), ts, l.p.accent);
+        c.text(src, R::new(130.0, fy, w - 146.0, FLYOUT_FOOT), Ts::new(10.5).right(), l.p.muted);
+    }
+    c.stroke(R::new(0.0, 0.0, w, h), l.p.rule, 1.0);
+}
+
+// ---- desktop widget ---------------------------------------------------------------------
+
+pub const WIDGET_W: f32 = 252.0;
+pub const WIDGET_H: f32 = 48.0 + 6.0 * 30.0 + 38.0;
+
+pub fn draw_widget(c: &Canvas, a: &App, w: f32, h: f32) {
+    let l = look(a);
+    c.clear(l.p.panel);
+    header(c, a, &l, w, 48.0);
+    ledger(c, a, &l, R::new(0.0, 48.0, w, 180.0), 30.0, 14.0, 15.0);
+    let fy = h - 38.0;
+    c.fill(R::new(0.0, fy, w, 38.0), l.p.bg);
+    let line = format!("{}  {}", i18n::prayer(l.lang, a.snap.next), i18n::remaining_phrase(l.lang, a.snap.remaining));
+    c.text(&line, R::new(16.0, fy, w - 32.0, 38.0), Ts::new(12.5).bold().rtl(l.rtl).medium(), l.p.ink);
+    c.fill(R::new(0.0, h - 2.0, w * a.snap.progress as f32, 2.0), l.p.accent);
+    c.stroke(R::new(0.0, 0.0, w, h), l.p.rule, 1.0);
+}
+
+// ---- adhan banner -----------------------------------------------------------------------
+
+pub const BANNER_W: f32 = 372.0;
+pub const BANNER_H: f32 = 92.0;
+
+pub fn draw_banner(c: &Canvas, a: &App, w: f32, h: f32) {
+    let l = look(a);
+    c.clear(l.p.panel);
+    c.fill(R::new(0.0, 0.0, 6.0, h), l.p.now);
+    c.stroke(R::new(0.0, 0.0, w, h), l.p.rule, 1.0);
+    let Some(b) = &a.banner else { return };
+    let name = i18n::prayer(l.lang, b.prayer);
+    let time = fmt_hm(b.minute, a.s.hour24);
+    c.text(name, R::new(24.0, 8.0, w - 150.0, 44.0), name_ts(30.0, l.rtl), l.p.ink);
+    c.text(&time, R::new(w - 150.0, 8.0, 130.0, 44.0), Ts::new(30.0).bold().display().right(), l.p.accent);
+    let sub = match b.reminder {
+        Some(min) => format!("{} {} {}", name, i18n::t(l.lang, K::In), format_args!("{} {}", min, i18n::t(l.lang, K::MinShort))),
+        None => format!("{} {}", i18n::t(l.lang, K::TimeFor), name),
+    };
+    c.text(&format!("{sub} · {}", a.s.location.display(l.lang)), R::new(24.0, 52.0, w - 40.0, 30.0), Ts::new(12.5).rtl(l.rtl), l.p.muted);
+}

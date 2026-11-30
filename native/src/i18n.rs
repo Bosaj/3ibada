@@ -1,0 +1,142 @@
+//! English / Français / العربية strings. Digits stay Latin, as on Moroccan timetables.
+use crate::model::{Lang, Prayer, Source};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum K {
+    Next, Remaining, Today, Month, Qibla, Place, Settings, OpenStudio, Quit, Close,
+    SrcHabous, SrcAlAdhan, SrcOffline, Syncing, Language, Theme, ThemeSystem, ThemeLight, ThemeDark,
+    Hour24, Pill, PillShift, Widget, WidgetLock, WidgetOpacity, Autostart, Sound, SoundMelodic,
+    SoundChime, SoundCustom, SoundSilent, Test, Choose, Reminder, Alerts, SearchHint, SearchOnline,
+    Method, AsrSchool, AsrStandard, AsrHanafi, Offsets, Export, Bearing, Distance, Exported,
+    NoResults, Official, Worldwide, Pin, Unpin, Hide, TimeFor, In, MinShort, Off, On, Display,
+    Startup, Notifications, Location, Eco, Previous, NextMonth, Sunrise, FileNone, Tab, SearchPlaceholder,
+    LockScreen, LockSync, LockApply, LockRestore, LockRight, LockLeft, LockNote, LockDone, LockFailed, LockRestored,
+}
+
+pub fn t(lang: Lang, k: K) -> &'static str {
+    use K::*;
+    use Lang::*;
+    match (k, lang) {
+        (Next, Ar) => "الصلاة القادمة", (Next, Fr) => "Prochaine prière", (Next, _) => "Next prayer",
+        (Remaining, Ar) => "المتبقي", (Remaining, Fr) => "Reste", (Remaining, _) => "Remaining",
+        (Today, Ar) => "اليوم", (Today, Fr) => "Aujourd'hui", (Today, _) => "Today",
+        (Month, Ar) => "الشهر", (Month, Fr) => "Mois", (Month, _) => "Month",
+        (Qibla, Ar) => "القبلة", (Qibla, Fr) => "Qibla", (Qibla, _) => "Qibla",
+        (Place, Ar) => "المدينة", (Place, Fr) => "Lieu", (Place, _) => "Place",
+        (Settings, Ar) => "الإعدادات", (Settings, Fr) => "Réglages", (Settings, _) => "Settings",
+        (OpenStudio, Ar) => "فتح عبادة", (OpenStudio, Fr) => "Ouvrir 3ibada", (OpenStudio, _) => "Open 3ibada",
+        (Quit, Ar) => "إغلاق", (Quit, Fr) => "Quitter", (Quit, _) => "Quit",
+        (Close, Ar) => "إغلاق", (Close, Fr) => "Fermer", (Close, _) => "Close",
+        (SrcHabous, Ar) => "وزارة الأوقاف والشؤون الإسلامية", (SrcHabous, Fr) => "Ministère des Habous · officiel", (SrcHabous, _) => "Ministry of Habous · official",
+        (SrcAlAdhan, Ar) => "AlAdhan · مواقيت عالمية", (SrcAlAdhan, Fr) => "AlAdhan · horaires mondiaux", (SrcAlAdhan, _) => "AlAdhan · worldwide",
+        (SrcOffline, Ar) => "حساب فلكي بدون إنترنت", (SrcOffline, Fr) => "Calcul astronomique hors ligne", (SrcOffline, _) => "Offline astronomical calculation",
+        (Syncing, Ar) => "جارٍ التحديث…", (Syncing, Fr) => "Synchronisation…", (Syncing, _) => "Syncing…",
+        (Language, Ar) => "اللغة", (Language, Fr) => "Langue", (Language, _) => "Language",
+        (Theme, Ar) => "المظهر", (Theme, Fr) => "Thème", (Theme, _) => "Theme",
+        (ThemeSystem, Ar) => "النظام", (ThemeSystem, Fr) => "Système", (ThemeSystem, _) => "System",
+        (ThemeLight, Ar) => "فاتح", (ThemeLight, Fr) => "Clair", (ThemeLight, _) => "Light",
+        (ThemeDark, Ar) => "داكن", (ThemeDark, Fr) => "Sombre", (ThemeDark, _) => "Dark",
+        (Hour24, Ar) => "نظام 24 ساعة", (Hour24, Fr) => "Format 24 h", (Hour24, _) => "24-hour clock",
+        (Pill, Ar) => "شريط المهام", (Pill, Fr) => "Barre des tâches", (Pill, _) => "Taskbar",
+        (PillShift, Ar) => "إزاحة عن منطقة الإشعارات", (PillShift, Fr) => "Décalage de la zone de notification", (PillShift, _) => "Offset from the tray",
+        (Widget, Ar) => "أداة سطح المكتب", (Widget, Fr) => "Widget de bureau", (Widget, _) => "Desktop widget",
+        (WidgetLock, Ar) => "تثبيت الموضع", (WidgetLock, Fr) => "Verrouiller la position", (WidgetLock, _) => "Lock position",
+        (WidgetOpacity, Ar) => "الشفافية", (WidgetOpacity, Fr) => "Opacité", (WidgetOpacity, _) => "Opacity",
+        (Autostart, Ar) => "التشغيل مع ويندوز", (Autostart, Fr) => "Lancer avec Windows", (Autostart, _) => "Start with Windows",
+        (Sound, Ar) => "صوت الأذان", (Sound, Fr) => "Son de l'adhan", (Sound, _) => "Adhan sound",
+        (SoundMelodic, Ar) => "لحن حجاز", (SoundMelodic, Fr) => "Mélodie Hijaz", (SoundMelodic, _) => "Hijaz melody",
+        (SoundChime, Ar) => "جرس", (SoundChime, Fr) => "Carillon", (SoundChime, _) => "Chime",
+        (SoundCustom, Ar) => "ملف خاص", (SoundCustom, Fr) => "Fichier perso", (SoundCustom, _) => "Custom file",
+        (SoundSilent, Ar) => "صامت", (SoundSilent, Fr) => "Silencieux", (SoundSilent, _) => "Silent",
+        (Test, Ar) => "تجربة", (Test, Fr) => "Tester", (Test, _) => "Test",
+        (Choose, Ar) => "اختيار ملف", (Choose, Fr) => "Choisir", (Choose, _) => "Choose file",
+        (Reminder, Ar) => "تنبيه قبل الصلاة (دقائق)", (Reminder, Fr) => "Rappel avant la prière (min)", (Reminder, _) => "Reminder before prayer (min)",
+        (Alerts, Ar) => "تنبيهات الصلوات", (Alerts, Fr) => "Alertes par prière", (Alerts, _) => "Alert per prayer",
+        (SearchHint, Ar) => "ابحث في 190 مدينة مغربية", (SearchHint, Fr) => "Cherchez parmi 190 villes marocaines", (SearchHint, _) => "Search 190 Moroccan cities",
+        (SearchOnline, Ar) => "بحث عالمي", (SearchOnline, Fr) => "Recherche mondiale", (SearchOnline, _) => "Search worldwide",
+        (Method, Ar) => "طريقة الحساب", (Method, Fr) => "Méthode de calcul", (Method, _) => "Calculation method",
+        (AsrSchool, Ar) => "مذهب العصر", (AsrSchool, Fr) => "École pour l'Asr", (AsrSchool, _) => "Asr school",
+        (AsrStandard, Ar) => "الجمهور", (AsrStandard, Fr) => "Standard", (AsrStandard, _) => "Standard",
+        (AsrHanafi, Ar) => "حنفي", (AsrHanafi, Fr) => "Hanafite", (AsrHanafi, _) => "Hanafi",
+        (Offsets, Ar) => "تعديل الدقائق", (Offsets, Fr) => "Ajustement (min)", (Offsets, _) => "Minute adjustment",
+        (Export, Ar) => "تصدير CSV", (Export, Fr) => "Exporter en CSV", (Export, _) => "Export CSV",
+        (Bearing, Ar) => "الاتجاه", (Bearing, Fr) => "Cap", (Bearing, _) => "Bearing",
+        (Distance, Ar) => "المسافة", (Distance, Fr) => "Distance", (Distance, _) => "Distance",
+        (Exported, Ar) => "تم الحفظ في", (Exported, Fr) => "Enregistré dans", (Exported, _) => "Saved to",
+        (NoResults, Ar) => "لا نتائج", (NoResults, Fr) => "Aucun résultat", (NoResults, _) => "No results",
+        (Official, Ar) => "مدن رسمية", (Official, Fr) => "Villes officielles", (Official, _) => "Official cities",
+        (Worldwide, Ar) => "حول العالم", (Worldwide, Fr) => "Dans le monde", (Worldwide, _) => "Worldwide",
+        (Pin, Ar) => "تثبيت", (Pin, Fr) => "Épingler", (Pin, _) => "Pin",
+        (Unpin, Ar) => "إلغاء التثبيت", (Unpin, Fr) => "Détacher", (Unpin, _) => "Unpin",
+        (Hide, Ar) => "إخفاء", (Hide, Fr) => "Masquer", (Hide, _) => "Hide",
+        (TimeFor, Ar) => "حان وقت", (TimeFor, Fr) => "C'est l'heure de", (TimeFor, _) => "It is time for",
+        (In, Ar) => "بعد", (In, Fr) => "dans", (In, _) => "in",
+        (MinShort, Ar) => "د", (MinShort, Fr) => "min", (MinShort, _) => "min",
+        (Off, Ar) => "إيقاف", (Off, Fr) => "Non", (Off, _) => "Off",
+        (On, Ar) => "تشغيل", (On, Fr) => "Oui", (On, _) => "On",
+        (Display, Ar) => "العرض", (Display, Fr) => "Affichage", (Display, _) => "Display",
+        (Startup, Ar) => "البدء", (Startup, Fr) => "Démarrage", (Startup, _) => "Startup",
+        (Notifications, Ar) => "التنبيهات", (Notifications, Fr) => "Notifications", (Notifications, _) => "Notifications",
+        (Location, Ar) => "الموقع", (Location, Fr) => "Position", (Location, _) => "Location",
+        (Eco, Ar) => "وضع التوفير نشط", (Eco, Fr) => "Mode économie actif", (Eco, _) => "Low-power mode on",
+        (Previous, Ar) => "السابق", (Previous, Fr) => "Précédent", (Previous, _) => "Previous",
+        (NextMonth, Ar) => "التالي", (NextMonth, Fr) => "Suivant", (NextMonth, _) => "Next",
+        (Sunrise, Ar) => "الشروق", (Sunrise, Fr) => "Lever du soleil", (Sunrise, _) => "Sunrise",
+        (FileNone, Ar) => "لم يُختر ملف", (FileNone, Fr) => "Aucun fichier", (FileNone, _) => "No file chosen",
+        (Tab, _) => "",
+        (LockScreen, Ar) => "شاشة القفل", (LockScreen, Fr) => "Écran de verrouillage", (LockScreen, _) => "Lock screen",
+        (LockSync, Ar) => "تحديث البطاقة عند كل صلاة", (LockSync, Fr) => "Mettre à jour à chaque prière", (LockSync, _) => "Update the card at every prayer",
+        (LockApply, Ar) => "تطبيق الآن", (LockApply, Fr) => "Appliquer maintenant", (LockApply, _) => "Apply now",
+        (LockRestore, Ar) => "استعادة الأصلية", (LockRestore, Fr) => "Restaurer l'original", (LockRestore, _) => "Restore original",
+        (LockRight, Ar) => "يمين", (LockRight, Fr) => "Droite", (LockRight, _) => "Right",
+        (LockLeft, Ar) => "يسار", (LockLeft, Fr) => "Gauche", (LockLeft, _) => "Left",
+        (LockNote, Ar) => "تُوضع البطاقة وسط الشاشة جانباً كي لا تغطي أدوات ويندوز 11 ولا أيقونات الحالة.", (LockNote, Fr) => "La carte est placée au milieu, sur le côté, pour ne pas couvrir le widget météo ni les icônes d'état de Windows 11.", (LockNote, _) => "The card sits mid-screen at the side so it never covers the Windows 11 widget or the status icons.",
+        (LockDone, Ar) => "تم تطبيق شاشة القفل", (LockDone, Fr) => "Écran de verrouillage mis à jour", (LockDone, _) => "Lock screen updated",
+        (LockFailed, Ar) => "تعذّر تغيير شاشة القفل", (LockFailed, Fr) => "Échec de la mise à jour", (LockFailed, _) => "Could not change the lock screen",
+        (LockRestored, Ar) => "تمت استعادة الصورة الأصلية", (LockRestored, Fr) => "Image d'origine rétablie", (LockRestored, _) => "Original image restored",
+        (SearchPlaceholder, Ar) => "ابحث عن مدينة…", (SearchPlaceholder, Fr) => "Rechercher une ville…", (SearchPlaceholder, _) => "Search a city…",
+    }
+}
+
+pub fn prayer(lang: Lang, p: Prayer) -> &'static str {
+    match (lang, p) {
+        (Lang::Ar, Prayer::Fajr) => "الفجر", (Lang::Ar, Prayer::Chorouq) => "الشروق", (Lang::Ar, Prayer::Dhuhr) => "الظهر",
+        (Lang::Ar, Prayer::Asr) => "العصر", (Lang::Ar, Prayer::Maghrib) => "المغرب", (Lang::Ar, Prayer::Isha) => "العشاء",
+        (Lang::Fr, Prayer::Fajr) => "Fajr", (Lang::Fr, Prayer::Chorouq) => "Chourouq", (Lang::Fr, Prayer::Dhuhr) => "Dohr",
+        (Lang::Fr, Prayer::Asr) => "Asr", (Lang::Fr, Prayer::Maghrib) => "Maghrib", (Lang::Fr, Prayer::Isha) => "Icha",
+        (_, Prayer::Fajr) => "Fajr", (_, Prayer::Chorouq) => "Chorouq", (_, Prayer::Dhuhr) => "Dhuhr",
+        (_, Prayer::Asr) => "Asr", (_, Prayer::Maghrib) => "Maghrib", (_, Prayer::Isha) => "Isha",
+    }
+}
+
+pub fn source(lang: Lang, s: Source) -> &'static str {
+    match s { Source::Habous => t(lang, K::SrcHabous), Source::AlAdhan => t(lang, K::SrcAlAdhan), Source::Offline => t(lang, K::SrcOffline) }
+}
+
+/// Short weekday for `Date::weekday()` (0 = Monday).
+pub fn weekday(lang: Lang, wd: u8) -> &'static str {
+    const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const FR: [&str; 7] = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"];
+    const AR: [&str; 7] = ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"];
+    let i = (wd % 7) as usize;
+    match lang { Lang::Ar => AR[i], Lang::Fr => FR[i], Lang::En => EN[i] }
+}
+
+pub fn month_name(lang: Lang, m: u8) -> &'static str {
+    const EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const FR: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+    const AR: [&str; 12] = ["يناير", "فبراير", "مارس", "أبريل", "ماي", "يونيو", "يوليوز", "غشت", "شتنبر", "أكتوبر", "نونبر", "دجنبر"];
+    let i = (m.clamp(1, 12) - 1) as usize;
+    match lang { Lang::Ar => AR[i], Lang::Fr => FR[i], Lang::En => EN[i] }
+}
+
+/// "in 1 h 12 min" in the user's language.
+pub fn remaining_phrase(lang: Lang, secs: i64) -> String {
+    let s = secs.max(0);
+    let (h, m) = (s / 3600, (s % 3600) / 60);
+    match lang {
+        Lang::Ar => if h > 0 { format!("بعد {h} س {m} د") } else { format!("بعد {m} د") },
+        Lang::Fr => if h > 0 { format!("dans {h} h {m} min") } else { format!("dans {m} min") },
+        Lang::En => if h > 0 { format!("in {h} h {m} min") } else { format!("in {m} min") },
+    }
+}
