@@ -1,0 +1,101 @@
+{
+  "name": "3ibada",
+  "name_native": "عبادة",
+  "platform": "windows",
+  "asset": "\\.exe$",
+  "accent": "#975a16",
+  "tagline": {
+    "en": "Prayer times for Windows 11: a taskbar pill, a lock-screen card, a desktop widget and a full studio, with the official Habous times for 190 Moroccan cities and an offline fallback.",
+    "fr": "Horaires de prière pour Windows 11 : une pastille dans la barre des tâches, une carte sur l'écran de verrouillage, un widget de bureau et un studio complet, avec les horaires officiels des Habous pour 190 villes marocaines et un calcul hors ligne."
+  },
+  "chips": [
+    {
+      "en": "Windows 10 and 11 (64-bit)",
+      "fr": "Windows 10 et 11 (64 bits)"
+    },
+    {
+      "en": "One .exe, no installer",
+      "fr": "Un seul .exe, sans installation"
+    },
+    {
+      "en": "190 Moroccan cities",
+      "fr": "190 villes marocaines"
+    },
+    {
+      "en": "Works offline",
+      "fr": "Fonctionne hors ligne"
+    }
+  ],
+  "features": [
+    {
+      "title": {
+        "en": "Taskbar pill",
+        "fr": "Pastille de barre des tâches"
+      },
+      "text": {
+        "en": "Next prayer and countdown beside the system tray. Click it for today's six times.",
+        "fr": "Prochaine prière et compte à rebours près de la zone de notification. Un clic affiche les six horaires du jour."
+      }
+    },
+    {
+      "title": {
+        "en": "Lock-screen card",
+        "fr": "Carte d'écran de verrouillage"
+      },
+      "text": {
+        "en": "Today's timetable drawn onto your lock-screen wallpaper.",
+        "fr": "Les horaires du jour dessinés sur le fond de votre écran de verrouillage."
+      }
+    },
+    {
+      "title": {
+        "en": "Desktop widget and studio",
+        "fr": "Widget de bureau et studio"
+      },
+      "text": {
+        "en": "A translucent card you can pin, and a full studio with the Qibla direction.",
+        "fr": "Une carte translucide à épingler, et un studio complet avec la direction de la Qibla."
+      }
+    },
+    {
+      "title": {
+        "en": "Official Morocco times",
+        "fr": "Horaires officiels du Maroc"
+      },
+      "text": {
+        "en": "The Ministry of Habous timetable for 190 cities, downloaded once a month and kept on disk.",
+        "fr": "Les horaires du ministère des Habous pour 190 villes, téléchargés une fois par mois et gardés sur le disque."
+      }
+    },
+    {
+      "title": {
+        "en": "Anywhere in the world",
+        "fr": "Partout dans le monde"
+      },
+      "text": {
+        "en": "Any city through AlAdhan, with 14 calculation methods, and a built-in astronomical engine when offline.",
+        "fr": "N'importe quelle ville via AlAdhan, avec 14 méthodes de calcul, et un moteur astronomique intégré hors connexion."
+      }
+    },
+    {
+      "title": {
+        "en": "Light on battery",
+        "fr": "Économe en batterie"
+      },
+      "text": {
+        "en": "About 20 to 38 MB of memory when minimized. It sleeps between minutes and pauses while the screen is locked.",
+        "fr": "Environ 20 à 38 Mo de mémoire en arrière-plan. Elle dort entre les minutes et se met en pause écran verrouillé."
+      }
+    }
+  ],
+  "notes": [
+    {
+      "en": "Nothing to install first: the .exe includes the .NET runtime it needs.",
+      "fr": "Rien à installer avant : le .exe contient le runtime .NET dont il a besoin."
+    },
+    {
+      "en": "Settings and the monthly timetable are kept in your user folder (LocalAppData).",
+      "fr": "Les réglages et les horaires du mois sont gardés dans votre dossier utilisateur (LocalAppData)."
+    }
+  ]
+}
