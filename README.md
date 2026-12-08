@@ -1,5 +1,7 @@
 # ۞ 3ibada (عبادة) — Native Windows 11 Salat Studio, Taskbar Pill & Lock Screen Widget
 
+**Download page:** <https://bosaj.github.io/3ibada/> (direct download of the latest release, with install steps)
+
 **3ibada** (`عبادة`) is a fast, ultra-lightweight, zero-battery-drain native Windows 11 desktop application and multi-widget suite inspired by **Salaat First** (*الصلاة أولا*). Built natively on **.NET 10 (WPF + Win32 + WinRT)** with **zero Electron/Chromium bloat**, it delivers official **Moroccan Ministry of Habous and Islamic Affairs** (`habous.gov.ma`) prayer timetables across all **190 Moroccan cities**, official Moroccan crescent moon-sighting Hijri dates, and worldwide prayer schedules (`AlAdhan API` + a 100% offline astronomical engine).
 
 ---
