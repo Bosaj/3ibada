@@ -593,10 +593,17 @@ pub fn apply(act: Act) {
     if fx.test { let (m, c) = with(|a| (a.s.sound, a.s.custom_sound.clone())).unwrap_or((Sound::Melodic, None)); sound::play(m, c.as_deref()); }
     if fx.choose { choose_sound(); }
     if fx.export { csv_export(); }
-    if fx.load_font && load_font_file() {
-        apply_fonts();
-        let k = with(|a| { a.ui.picker = Some(Picker::Arabic); a.ui.picker_scroll = 0.0; Picker::Arabic }).unwrap_or(Picker::Arabic);
-        fx.open_fonts = Some(k);
+    if fx.load_font {
+        let before = crate::gfx::with_gfx(|g| g.families(false));
+        if load_font_file() {
+            apply_fonts();
+            // Open the list the new font belongs to: Arabic if it has Arabic letters, Latin otherwise.
+            let added: Vec<String> = crate::gfx::with_gfx(|g| g.families(false)).into_iter().filter(|f| !before.contains(f)).collect();
+            let arabic = crate::gfx::with_gfx(|g| g.families(true));
+            let k = if added.iter().any(|f| arabic.contains(f)) { Picker::Arabic } else { Picker::Latin };
+            with(|a| { a.ui.picker = Some(k); a.ui.picker_scroll = 0.0; });
+            fx.open_fonts = Some(k);
+        }
     }
     if fx.fonts { apply_fonts(); }
     if let Some(k) = fx.open_fonts {
@@ -989,6 +996,7 @@ pub fn run(background: bool, first_run: bool) {
         show_studio(Some(Tab::Settings));
         apply(Act::OpenPicker(k));
     }
+    if std::env::args().any(|a| a == "--load-font") { show_studio(Some(Tab::Settings)); apply(Act::LoadFont); }
     win::trim_memory();
     unsafe {
         let mut m = MSG::default();

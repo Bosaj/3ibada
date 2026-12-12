@@ -112,18 +112,17 @@ pub fn set_fonts(arabic: &str, latin: &str, files: &[String]) {
     }
 }
 
-/// Private collection: the embedded Maghribi font plus any files the user loaded.
+/// One private collection per DirectWrite factory: the embedded font plus the user's
+/// files. Building a second custom collection on a factory broke the first, so a font
+/// change gets a fresh isolated factory instead.
 fn private_collection(dw: &IDWriteFactory, files: &[String]) -> Option<IDWriteFontCollection> {
     unsafe {
         let f5: IDWriteFactory5 = dw.cast().ok()?;
         let builder = f5.CreateFontSetBuilder().ok()?;
-        if let Ok(loader) = f5.CreateInMemoryFontFileLoader() {
-            if f5.RegisterFontFileLoader(&loader).is_ok() {
-                if let Ok(file) = loader.CreateInMemoryFontFileReference(dw, MAGHRIBI_TTF.as_ptr() as *const _, MAGHRIBI_TTF.len() as u32, None) {
-                    let _ = builder.AddFontFile(&file);
-                }
-            }
-        }
+        let loader = f5.CreateInMemoryFontFileLoader().ok()?;
+        f5.RegisterFontFileLoader(&loader).ok()?;
+        let file = loader.CreateInMemoryFontFileReference(dw, MAGHRIBI_TTF.as_ptr() as *const _, MAGHRIBI_TTF.len() as u32, None).ok()?;
+        builder.AddFontFile(&file).ok()?;
         for path in files {
             if let Ok(file) = f5.CreateFontFileReference(&HSTRING::from(path.as_str()), None) { let _ = builder.AddFontFile(&file); }
         }
@@ -156,6 +155,7 @@ pub struct Gfx {
     pub d2d: ID2D1Factory,
     pub dw: IDWriteFactory,
     maghribi: Option<IDWriteFontCollection>,
+    files: Vec<String>,
     fonts_version: u32,
     arabic: String,
     latin: String,
@@ -169,9 +169,9 @@ pub fn with_gfx<R>(f: impl FnOnce(&mut Gfx) -> R) -> R {
         let mut g = g.borrow_mut();
         if g.is_none() {
             let d2d: ID2D1Factory = unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None).expect("Direct2D") };
-            let dw: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("DirectWrite") };
+            let dw: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED).expect("DirectWrite") };
             let maghribi = maghribi_collection(&dw);
-            *g = Some(Gfx { d2d, dw, maghribi, fonts_version: 0, arabic: String::new(), latin: String::new(), formats: HashMap::new() });
+            *g = Some(Gfx { d2d, dw, maghribi, files: Vec::new(), fonts_version: 0, arabic: String::new(), latin: String::new(), formats: HashMap::new() });
         }
         f(g.as_mut().unwrap())
     })
@@ -185,7 +185,11 @@ impl Gfx {
         self.fonts_version = f.version;
         self.arabic = f.arabic.clone();
         self.latin = f.latin.clone();
-        self.maghribi = private_collection(&self.dw, &f.files).or_else(|| maghribi_collection(&self.dw));
+        if f.files != self.files {
+            self.files = f.files.clone();
+            if let Ok(dw) = unsafe { DWriteCreateFactory::<IDWriteFactory>(DWRITE_FACTORY_TYPE_ISOLATED) } { self.dw = dw; }
+            self.maghribi = private_collection(&self.dw, &self.files).or_else(|| maghribi_collection(&self.dw));
+        }
         self.formats.clear();
     }
 

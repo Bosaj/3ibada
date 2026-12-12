@@ -32,6 +32,7 @@ static ES: Table = &[
     (RamadanMode, "Modo Ramadán (suhur, imsak, iftar)"), (ImsakMin, "Imsak antes del Fajr (min)"), (SuhoorMin, "Aviso de suhur antes del Fajr (min)"),
     (FridayRem, "Viernes: al-Kahf y Yumu'a"), (AdhkarRem, "Adhkar de mañana y tarde"), (EventRem, "Avisarme la víspera de los eventos"),
     (Hotkey, "Win+Alt+P abre el panel"), (Hijri, "Hégira"), (Event, "Evento"), (Today2, "hoy"), (CardSide, "Posición de la tarjeta"),
+    (Appearance, "Fuentes e imágenes"), (ArabicFont, "Fuente árabe"), (LatinFont, "Fuente latina"), (LoadFont, "Cargar un archivo de fuente"), (Picture, "Imagen de cabecera"), (NoPicture, "Ninguna (zellige)"), (DailyPicture, "Imagen del día"), (PicLock, "Usar la imagen en la pantalla de bloqueo"), (DefaultFont, "Predeterminada"),
 ];
 
 static DE: Table = &[
@@ -60,6 +61,7 @@ static DE: Table = &[
     (RamadanMode, "Ramadan-Modus (Suhur, Imsak, Iftar)"), (ImsakMin, "Imsak vor Fajr (Min.)"), (SuhoorMin, "Suhur-Erinnerung vor Fajr (Min.)"),
     (FridayRem, "Freitag: al-Kahf und Freitagsgebet"), (AdhkarRem, "Morgen- und Abend-Adhkar"), (EventRem, "Am Vorabend an Ereignisse erinnern"),
     (Hotkey, "Win+Alt+P öffnet das Panel"), (Hijri, "Hidschri"), (Event, "Ereignis"), (Today2, "heute"), (CardSide, "Position der Karte"),
+    (Appearance, "Schriften und Bilder"), (ArabicFont, "Arabische Schrift"), (LatinFont, "Lateinische Schrift"), (LoadFont, "Schriftdatei laden"), (Picture, "Kopfbild"), (NoPicture, "Keins (Zellige-Muster)"), (DailyPicture, "Bild des Tages"), (PicLock, "Bild auf dem Sperrbildschirm verwenden"), (DefaultFont, "Standard"),
 ];
 
 static NL: Table = &[
@@ -88,6 +90,7 @@ static NL: Table = &[
     (RamadanMode, "Ramadanmodus (suhoor, imsak, iftar)"), (ImsakMin, "Imsak voor Fajr (min)"), (SuhoorMin, "Suhoor-herinnering voor Fajr (min)"),
     (FridayRem, "Vrijdag: al-Kahf en vrijdaggebed"), (AdhkarRem, "Ochtend- en avond-adhkar"), (EventRem, "Herinner me de avond ervoor"),
     (Hotkey, "Win+Alt+P opent het paneel"), (Hijri, "Hidjri"), (Event, "Gebeurtenis"), (Today2, "vandaag"), (CardSide, "Positie van de kaart"),
+    (Appearance, "Lettertypen en afbeeldingen"), (ArabicFont, "Arabisch lettertype"), (LatinFont, "Latijns lettertype"), (LoadFont, "Lettertypebestand laden"), (Picture, "Kopafbeelding"), (NoPicture, "Geen (zellige-patroon)"), (DailyPicture, "Afbeelding van de dag"), (PicLock, "Afbeelding op het vergrendelscherm gebruiken"), (DefaultFont, "Standaard"),
 ];
 
 static TR: Table = &[
@@ -116,6 +119,7 @@ static TR: Table = &[
     (RamadanMode, "Ramazan modu (sahur, imsak, iftar)"), (ImsakMin, "Sabahtan önce imsak (dk)"), (SuhoorMin, "Sabahtan önce sahur hatırlatması (dk)"),
     (FridayRem, "Cuma: Kehf ve Cuma namazı"), (AdhkarRem, "Sabah ve akşam zikirleri"), (EventRem, "Önemli günleri arifesinde hatırlat"),
     (Hotkey, "Win+Alt+P paneli açar"), (Hijri, "Hicri"), (Event, "Önemli gün"), (Today2, "bugün"), (CardSide, "Kartın konumu"),
+    (Appearance, "Yazı tipleri ve resimler"), (ArabicFont, "Arapça yazı tipi"), (LatinFont, "Latin yazı tipi"), (LoadFont, "Yazı tipi dosyası yükle"), (Picture, "Başlık resmi"), (NoPicture, "Yok (zellige deseni)"), (DailyPicture, "Günün resmi"), (PicLock, "Resmi kilit ekranında kullan"), (DefaultFont, "Varsayılan"),
 ];
 
 static ID: Table = &[
@@ -144,6 +148,7 @@ static ID: Table = &[
     (RamadanMode, "Mode Ramadan (sahur, imsak, berbuka)"), (ImsakMin, "Imsak sebelum Subuh (menit)"), (SuhoorMin, "Pengingat sahur sebelum Subuh (menit)"),
     (FridayRem, "Jumat: al-Kahfi dan salat Jumat"), (AdhkarRem, "Zikir pagi dan petang"), (EventRem, "Ingatkan pada malam hari besar"),
     (Hotkey, "Win+Alt+P membuka panel"), (Hijri, "Hijriah"), (Event, "Hari besar"), (Today2, "hari ini"), (CardSide, "Posisi kartu"),
+    (Appearance, "Fon dan gambar"), (ArabicFont, "Fon Arab"), (LatinFont, "Fon Latin"), (LoadFont, "Muat berkas fon"), (Picture, "Gambar kepala"), (NoPicture, "Tidak ada (pola zellige)"), (DailyPicture, "Gambar hari ini"), (PicLock, "Gunakan gambar di layar kunci"), (DefaultFont, "Bawaan"),
 ];
 
 fn table(lang: Lang) -> Option<Table> {
