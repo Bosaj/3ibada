@@ -23,6 +23,22 @@ The design is a railway departures board: flat paper or ink, hairline rules, tab
 - **Studio**: Today, Month (with CSV export), Qibla compass, Place search, Settings.
 - **Lock screen card**, drawn mid-screen at the side so it never covers the Windows 11 weather widget or status icons. Original picture is backed up and restorable.
 - **Alerts**: banner and adhan sound at the prayer time, silent reminder before it.
+- **Ramadan mode**: suhoor and imsak reminders, iftar alert, imsak/iftar strip on Today.
+- **Islamic calendar**: Eid, Arafah, Ashura, Mawlid, Isra, white days in the Month view; reminder on the eve.
+- **Friday and adhkar**: Surat al-Kahf and Jumu'a reminders, optional morning and evening adhkar.
+- **Keyboard**: Win+Alt+P opens the flyout from anywhere; in the Studio 1-5, Ctrl+Tab, arrows, Esc.
+
+## Microsoft Store (MSIX)
+
+```powershell
+.\packaging\msix\build-msix.ps1 -Sign      # local test package in dist\
+```
+
+The step-by-step Store guide is the wiki page **Microsoft Store**.
+
+## iPhone
+
+`ios/` holds the SwiftUI app with home screen and Lock Screen widgets. It needs a Mac with Xcode to build; see `ios/README.md`.
 
 ## Build and run
 
@@ -43,6 +59,8 @@ The full guide is in the project wiki (`3ibada.wiki`): installation, features, d
 
 ```text
 native/     Rust version 2 (current)
+packaging/  MSIX package for the Microsoft Store
+ios/        iPhone app (SwiftUI + WidgetKit)
 src/        first version, .NET 10 WPF (kept for reference)
 tests/      tests of the .NET version
 docs/       original design spec and plan
