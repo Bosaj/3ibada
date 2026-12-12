@@ -607,6 +607,8 @@ unsafe extern "system" fn core_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             let m = lockscreen::MESSAGE.lock().map(|g| g.clone()).unwrap_or_default();
             with(|a| {
                 let l = a.s.lang;
+                // Only the Settings tab shows lock-screen results.
+                if a.ui.tab != Tab::Settings { return; }
                 a.ui.status = if let Some(e) = m.strip_prefix("ERR ") { format!("{} ({})", i18n::t(l, i18n::K::LockFailed), e.chars().take(80).collect::<String>()) }
                     else if m == "RESTORED" { i18n::t(l, i18n::K::LockRestored).to_string() } else { i18n::t(l, i18n::K::LockDone).to_string() };
             });

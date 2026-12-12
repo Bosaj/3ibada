@@ -12,6 +12,8 @@ use crate::time::{fmt_hm, Date};
 pub const MIN_W: i32 = 880;
 pub const MIN_H: i32 = 600;
 pub const MAST_H: f32 = 64.0;
+/// Height of the sky band on the Today tab (masthead included).
+pub const HERO_H: f32 = MAST_H + 236.0;
 /// Where the native search box sits on the Place tab (DIPs).
 pub const EDIT: R = R { x: 32.0, y: 116.0, w: 372.0, h: 34.0 };
 
@@ -106,6 +108,9 @@ pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
     let mut b = B { c, p: pal(a.dark), lang, rtl: lang.is_rtl(), hits: Vec::new(), hover: a.ui.hover, clip: R::new(0.0, MAST_H, w, h - MAST_H) };
     c.clear(b.p.bg);
     let tab = a.ui.tab;
+    // The sky band: the whole hero on Today, the masthead elsewhere.
+    let band_h = if tab == Tab::Today { HERO_H } else { MAST_H };
+    crate::views::band(c, a, R::new(0.0, 0.0, w, band_h), R::new(w * 0.52, 0.0, w * 0.48, band_h));
     match tab {
         Tab::Today => today(&mut b, a, w, h),
         Tab::Month => month(&mut b, a, w, h),
@@ -118,13 +123,15 @@ pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
 }
 
 fn masthead(b: &mut B, a: &App, w: f32) {
+    use crate::views::{BAND_INK, SAFFRON};
     let c = b.c;
-    c.fill(R::new(0.0, 0.0, w, MAST_H), b.p.panel);
-    c.hline(0.0, w, MAST_H - 0.5, b.p.rule);
-    c.star8(44.0, MAST_H / 2.0, 12.0, b.p.now);
-    c.text("3ibada", R::new(64.0, 0.0, 120.0, MAST_H), Ts::new(24.0).bold().display(), b.p.ink);
+    // Mark: khatam outline with the centre point, then the bilingual wordmark.
+    c.khatam_outline(40.0, MAST_H / 2.0, 14.0, SAFFRON, 1.0, 2.0);
+    c.disc(40.0, MAST_H / 2.0, 3.0, SAFFRON);
+    c.text("3ibada", R::new(64.0, 0.0, 90.0, MAST_H), Ts::new(25.0).bold().serif(), BAND_INK);
+    c.text_a("عبادة", R::new(136.0, -6.0, 60.0, MAST_H), Ts::new(28.0).callig().center().rtl(true), BAND_INK, 0.85);
     b.clip = R::new(0.0, 0.0, w, MAST_H);
-    let mut x = 200.0;
+    let mut x = 236.0;
     for t in Tab::ALL {
         let label = match t { Tab::Today => K::Today, Tab::Month => K::Month, Tab::Qibla => K::Qibla, Tab::Place => K::Place, Tab::Settings => K::Settings };
         let s = i18n::t(b.lang, label);
@@ -132,80 +139,97 @@ fn masthead(b: &mut B, a: &App, w: f32) {
         let r = R::new(x, 0.0, tw, MAST_H);
         let hot = b.hit(r, Act::Tab(t));
         let active = a.ui.tab == t;
-        b.txt(s, r, Ts::new(14.0).medium().center(), if active { b.p.ink } else if hot { b.p.ink } else { b.p.muted });
-        if active { c.fill(R::new(x + 14.0, MAST_H - 3.0, tw - 28.0, 3.0), b.p.accent); }
+        let alpha = if active { 1.0 } else if hot { 0.95 } else { 0.62 };
+        c.text_a(s, r, Ts::new(14.0).medium().center().rtl(b.rtl), BAND_INK, alpha);
+        if active { c.fill(R::new(x + 14.0, MAST_H - 4.0, tw - 28.0, 3.0), SAFFRON); }
         x += tw;
     }
     let city = a.s.location.display(b.lang);
     let sub = a.today.hijri.format(b.lang);
-    let rt = Ts::new(13.0).bold().right().rtl(b.rtl);
-    c.text(city, R::new(w - 260.0, 10.0, 228.0, 24.0), rt, b.p.ink);
-    c.text(&sub, R::new(w - 260.0, 32.0, 228.0, 20.0), Ts::new(11.5).right().rtl(b.rtl), b.p.muted);
+    c.text(city, R::new(w - 260.0, 10.0, 228.0, 24.0), Ts::new(13.0).bold().right().rtl(b.rtl), BAND_INK);
+    c.text_a(&sub, R::new(w - 260.0, 32.0, 228.0, 20.0), Ts::new(11.5).right().rtl(b.rtl), BAND_INK, 0.72);
 }
 
 // ---- Today ------------------------------------------------------------------------------
 
 fn today(b: &mut B, a: &App, w: f32, h: f32) {
+    use crate::views::{name_ts, BAND_INK, SAFFRON};
     let c = b.c;
-    let al = |ts: Ts| if b.rtl { ts.right() } else { ts };
-    let top = MAST_H + 36.0;
-    let col_w = (w * 0.46).min(440.0);
-    let name = i18n::prayer(b.lang, a.snap.next);
-    b.txt(&i18n::t(b.lang, K::Next).to_uppercase(), R::new(32.0, top, col_w, 20.0), al(Ts::new(11.0).bold()), b.p.muted);
-    let name_ts = if b.rtl { Ts::new(60.0).bold() } else { Ts::new(64.0).bold().display() };
-    b.txt(name, R::new(32.0, top + 24.0, col_w, 84.0), al(name_ts), b.p.ink);
-    c.text(&fmt_hm(a.snap.next_minute, a.s.hour24), R::new(32.0, top + 112.0, col_w, 52.0), al(Ts::new(44.0).light().display()), b.p.accent);
-    let cd = fmt_remaining(a.snap.remaining, true);
-    c.text(&cd, R::new(32.0, top + 168.0, col_w, 44.0), al(Ts::new(30.0).display().medium()), b.p.ink);
-    b.txt(&i18n::remaining_phrase(b.lang, a.snap.remaining), R::new(32.0, top + 212.0, col_w, 22.0), al(Ts::new(13.0)), b.p.muted);
+    let rtl = b.rtl;
+    let lx = 32.0;
+    let lw = (w * 0.44).min(420.0);
+    let top = MAST_H + 24.0;
 
-    let bar = R::new(32.0, top + 252.0, col_w, 4.0);
-    c.fill(bar, b.p.rule);
-    c.fill(R::new(bar.x, bar.y, bar.w * a.snap.progress as f32, 4.0), b.p.accent);
-    let since = format!("{} {}", i18n::prayer(b.lang, a.snap.current), "");
-    b.txt(since.trim(), R::new(32.0, bar.y + 10.0, col_w / 2.0, 20.0), Ts::new(11.5), b.p.muted);
-    b.txt(name, R::new(32.0 + col_w / 2.0, bar.y + 10.0, col_w / 2.0, 20.0), Ts::new(11.5).right(), b.p.muted);
+    // Hero, on the sky band.
+    c.text_a(&i18n::t(b.lang, K::Next).to_uppercase(), R::new(lx, top, lw, 18.0), Ts::new(11.0).bold().rtl(rtl), BAND_INK, 0.72);
+    c.text(i18n::prayer(b.lang, a.snap.next), R::new(lx, top + 16.0, lw, 80.0), name_ts(58.0, rtl), BAND_INK);
+    c.text(&fmt_hm(a.snap.next_minute, a.s.hour24), R::new(lx, top + 100.0, 170.0, 52.0), Ts::new(44.0).light().display(), SAFFRON);
+    c.text(&fmt_remaining(a.snap.remaining, true), R::new(lx + 172.0, top + 110.0, lw - 172.0, 40.0), Ts::new(28.0).display().medium(), BAND_INK);
+    c.text_a(&i18n::remaining_phrase(b.lang, a.snap.remaining), R::new(lx, top + 156.0, lw, 20.0), Ts::new(13.0).rtl(rtl), BAND_INK, 0.75);
+    let bar = R::new(lx, top + 190.0, lw, 3.0);
+    c.fill_a(bar, BAND_INK, 0.25);
+    c.fill(R::new(bar.x, bar.y, bar.w * a.snap.progress as f32, 3.0), SAFFRON);
+    crate::views::day_arc(c, a, R::new(w * 0.52, MAST_H + 26.0, w * 0.48 - 40.0, 190.0));
 
-    // Upcoming: Ramadan strip, then the next event of the Hijri calendar.
-    let mut uy = bar.y + 46.0;
-    c.hline(32.0, 32.0 + col_w, uy, b.p.rule);
-    uy += 14.0;
-    let ramadan = if a.s.ramadan_mode { crate::events::ramadan_day(&a.today) } else { None };
-    if let Some(rd) = ramadan {
-        b.txt(&format!("{} · {} {}", i18n::t(b.lang, K::Ramadan).to_uppercase(), i18n::t(b.lang, K::RamadanDay), rd), R::new(32.0, uy, col_w, 18.0), al(Ts::new(11.0).bold()), b.p.now);
-        uy += 22.0;
-        let half = col_w / 2.0;
-        let ims = crate::events::imsak(&a.today, &a.s);
-        let ift = a.today.time(Prayer::Maghrib);
-        b.txt(i18n::t(b.lang, K::Imsak), R::new(32.0, uy, half, 18.0), Ts::new(12.0), b.p.muted);
-        b.txt(i18n::t(b.lang, K::Iftar), R::new(32.0 + half, uy, half, 18.0), Ts::new(12.0), b.p.muted);
-        c.text(&fmt_hm(ims, a.s.hour24), R::new(32.0, uy + 18.0, half, 34.0), Ts::new(26.0).display().medium(), b.p.ink);
-        c.text(&fmt_hm(ift, a.s.hour24), R::new(32.0 + half, uy + 18.0, half, 34.0), Ts::new(26.0).display().medium(), b.p.accent);
-        uy += 64.0;
+    // Six tiles under the band.
+    let ty = HERO_H + 22.0;
+    let gap = 10.0;
+    let tw = (w - 64.0 - 5.0 * gap) / 6.0;
+    let th = 96.0;
+    let now_min = (a.now.secs / 60) as u16;
+    for (i, p) in Prayer::ALL.iter().enumerate() {
+        let r = R::new(32.0 + i as f32 * (tw + gap), ty, tw, th);
+        // After Isha the next prayer is tomorrow's Fajr: highlight it with its own time.
+        let is_next = a.snap.next == *p;
+        let t = if is_next { a.snap.next_minute } else { a.today.time(*p) };
+        let dim = *p == Prayer::Chorouq || (!is_next && t <= now_min);
+        c.fill(r, b.p.panel);
+        c.stroke(r, if is_next { b.p.now } else { b.p.rule }, 1.0);
+        if is_next { c.fill(R::new(r.x, r.y, r.w, 4.0), b.p.now); }
+        let ink = if dim { b.p.muted } else { b.p.ink };
+        c.text(i18n::prayer(b.lang, *p), R::new(r.x + 14.0, r.y + 12.0, r.w - 28.0, 28.0), name_ts(16.0, rtl), ink);
+        let tts = if is_next { Ts::new(30.0).display().bold() } else { Ts::new(28.0).display().medium() };
+        c.text(&fmt_hm(t, a.s.hour24), R::new(r.x + 14.0, r.y + 46.0, r.w - 28.0, 40.0), tts, if is_next { b.p.accent } else { ink });
     }
+
+    // Two cards: next event, then Ramadan or a Qibla glance.
+    let cy = ty + th + 18.0;
+    let cw = (w - 64.0 - gap) / 2.0;
+    let ch = (h - cy - 52.0).clamp(64.0, 96.0);
+    let card = |x: f32| { let r = R::new(x, cy, cw, ch); c.fill(r, b.p.panel); c.stroke(r, b.p.rule, 1.0); r };
+    let r1 = card(32.0);
     if let Some((e, n)) = crate::events::next_event(&a.today) {
-        b.txt(&i18n::t(b.lang, K::NextEvent).to_uppercase(), R::new(32.0, uy, col_w, 18.0), al(Ts::new(11.0).bold()), b.p.muted);
-        uy += 20.0;
+        b.txt(&i18n::t(b.lang, K::NextEvent).to_uppercase(), R::new(r1.x + 16.0, r1.y + 12.0, r1.w - 32.0, 18.0), Ts::new(11.0).bold(), b.p.muted);
         let when = match n {
             0 => i18n::t(b.lang, K::Today2).to_string(),
             1 => i18n::t(b.lang, K::Tomorrow).to_string(),
             _ => format!("{} {} {}", i18n::t(b.lang, K::In), n, i18n::t(b.lang, K::Days)),
         };
-        b.txt(crate::events::name(b.lang, e), R::new(32.0, uy, col_w * 0.64, 30.0), Ts::new(18.0).bold(), b.p.ink);
-        b.txt(&when, R::new(32.0 + col_w * 0.64, uy, col_w * 0.36, 30.0), Ts::new(13.0).medium().right(), b.p.accent);
+        c.text(crate::events::name(b.lang, e), R::new(r1.x + 16.0, r1.y + 32.0, r1.w * 0.64, 40.0), name_ts(20.0, rtl), b.p.ink);
+        b.txt(&when, R::new(r1.x + r1.w * 0.6, r1.y + 32.0, r1.w * 0.4 - 16.0, 40.0), Ts::new(14.0).medium().right(), b.p.accent);
+    }
+    let r2 = card(32.0 + cw + gap);
+    let ramadan = if a.s.ramadan_mode { crate::events::ramadan_day(&a.today) } else { None };
+    if let Some(rd) = ramadan {
+        b.txt(&format!("{} · {} {}", i18n::t(b.lang, K::Ramadan).to_uppercase(), i18n::t(b.lang, K::RamadanDay), rd), R::new(r2.x + 16.0, r2.y + 12.0, r2.w - 32.0, 18.0), Ts::new(11.0).bold(), b.p.now);
+        let half = (r2.w - 32.0) / 2.0;
+        let ims = crate::events::imsak(&a.today, &a.s);
+        b.txt(i18n::t(b.lang, K::Imsak), R::new(r2.x + 16.0, r2.y + 34.0, half, 18.0), Ts::new(12.0), b.p.muted);
+        b.txt(i18n::t(b.lang, K::Iftar), R::new(r2.x + 16.0 + half, r2.y + 34.0, half, 18.0), Ts::new(12.0), b.p.muted);
+        c.text(&fmt_hm(ims, a.s.hour24), R::new(r2.x + 16.0, r2.y + 50.0, half, 34.0), Ts::new(26.0).display().medium(), b.p.ink);
+        c.text(&fmt_hm(a.today.time(Prayer::Maghrib), a.s.hour24), R::new(r2.x + 16.0 + half, r2.y + 50.0, half, 34.0), Ts::new(26.0).display().medium(), b.p.accent);
+    } else {
+        let q = crate::qibla::compute(a.s.location.lat, a.s.location.lon);
+        b.txt(&i18n::t(b.lang, K::Qibla).to_uppercase(), R::new(r2.x + 16.0, r2.y + 12.0, r2.w - 32.0, 18.0), Ts::new(11.0).bold(), b.p.muted);
+        c.text(&format!("{:.1}° {}", q.bearing, q.cardinal), R::new(r2.x + 16.0, r2.y + 32.0, r2.w * 0.6, 40.0), Ts::new(28.0).display().medium(), b.p.ink);
+        c.text(&format!("{} km", group(q.distance_km as i64)), R::new(r2.x + r2.w * 0.55, r2.y + 32.0, r2.w * 0.45 - 16.0, 40.0), Ts::new(14.0).display().right(), b.p.muted);
+        let hit = b.hit(r2, Act::Tab(Tab::Qibla));
+        if hit { c.stroke(r2, b.p.accent, 1.0); }
     }
 
     let src = if a.fetching { i18n::t(b.lang, K::Syncing).to_string() } else { i18n::source(b.lang, a.today.source).to_string() };
-    b.txt(&src, R::new(32.0, h - 52.0, col_w, 22.0), Ts::new(12.0), b.p.muted);
-    b.txt(&i18n::t(b.lang, K::Eco), R::new(32.0, h - 32.0, col_w, 20.0), Ts::new(11.0), b.p.muted);
-
-    // Right: the ledger.
-    let rx = 32.0 + col_w + 48.0;
-    let rw = (w - rx - 32.0).max(260.0);
-    let l = crate::views::Look { p: b.p, lang: b.lang, rtl: b.rtl };
-    c.fill(R::new(rx - 1.0, top - 8.0, rw + 2.0, 6.0 * 58.0 + 18.0), b.p.panel);
-    crate::views::ledger(c, a, &l, R::new(rx, top, rw, 6.0 * 58.0), 58.0, 20.0, 26.0);
-    c.hline(rx, rx + rw, top - 0.5, b.p.ink);
+    b.txt(&src, R::new(32.0, h - 36.0, w * 0.6, 22.0), Ts::new(12.0), b.p.muted);
+    b.txt(i18n::t(b.lang, K::Eco), R::new(w * 0.5, h - 36.0, w * 0.5 - 32.0, 22.0), Ts::new(11.0).right(), b.p.muted);
 }
 
 // ---- Month ------------------------------------------------------------------------------

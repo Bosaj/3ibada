@@ -38,7 +38,18 @@ pub fn pal(dark: bool) -> Pal {
 pub enum Align { Left, Center, Right }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Font { Body, Display }
+pub enum Font {
+    /// Segoe UI: interface text.
+    Body,
+    /// Bahnschrift: tabular numerals of the board.
+    Display,
+    /// Sitka Banner: Latin prayer names and the wordmark.
+    Serif,
+    /// Sakkal Majalla: Arabic prayer names (Naskh).
+    Arabic,
+    /// Aldhabi: the Maghribi-style Arabic wordmark only.
+    Callig,
+}
 
 #[derive(Clone, Copy)]
 pub struct Ts {
@@ -55,6 +66,9 @@ impl Ts {
     pub fn medium(mut self) -> Ts { self.weight = 500; self }
     pub fn light(mut self) -> Ts { self.weight = 300; self }
     pub fn display(mut self) -> Ts { self.font = Font::Display; self }
+    pub fn serif(mut self) -> Ts { self.font = Font::Serif; self }
+    pub fn arabic(mut self) -> Ts { self.font = Font::Arabic; self }
+    pub fn callig(mut self) -> Ts { self.font = Font::Callig; self }
     pub fn center(mut self) -> Ts { self.align = Align::Center; self }
     pub fn right(mut self) -> Ts { self.align = Align::Right; self }
     pub fn rtl(mut self, on: bool) -> Ts { self.rtl = on; self }
@@ -86,7 +100,7 @@ impl Gfx {
     fn format(&mut self, ts: &Ts) -> IDWriteTextFormat {
         let key = ts.key();
         if let Some(f) = self.formats.get(&key) { return f.clone(); }
-        let family = match ts.font { Font::Body => "Segoe UI", Font::Display => "Bahnschrift" };
+        let family = match ts.font { Font::Body => "Segoe UI", Font::Display => "Bahnschrift", Font::Serif => "Sitka Banner", Font::Arabic => "Sakkal Majalla", Font::Callig => "Aldhabi" };
         let fmt = unsafe {
             self.dw
                 .CreateTextFormat(&HSTRING::from(family), None, DWRITE_FONT_WEIGHT(ts.weight), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, ts.size, &HSTRING::from("en-us"))
@@ -283,6 +297,88 @@ impl<'a> Canvas<'a> {
                 }
             }
         });
+    }
+
+    /// Khatam (eight-pointed star of two squares) as a closed outline, tips at radius r.
+    fn khatam_figure(sink: &ID2D1GeometrySink, cx: f32, cy: f32, r: f32) {
+        let inner = r * 0.765_367; // cos 45 / cos 22.5: where the two squares cross
+        unsafe {
+            for i in 0..16 {
+                let a = i as f32 * std::f32::consts::PI / 8.0 - std::f32::consts::FRAC_PI_2;
+                let rad = if i % 2 == 0 { r } else { inner };
+                let p = Vector2 { X: cx + rad * a.cos(), Y: cy + rad * a.sin() };
+                if i == 0 { sink.BeginFigure(p, D2D1_FIGURE_BEGIN_HOLLOW); } else { sink.AddLine(p); }
+            }
+            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        }
+    }
+
+    pub fn khatam_outline(&self, cx: f32, cy: f32, r: f32, c: Rgb, a: f32, width: f32) {
+        let b = self.use_color(c, a);
+        with_gfx(|g| unsafe {
+            if let Ok(geo) = g.d2d.CreatePathGeometry() {
+                if let Ok(sink) = geo.Open() {
+                    Self::khatam_figure(&sink, cx, cy, r);
+                    let _ = sink.Close();
+                    self.rt.DrawGeometry(&geo, b, width, None);
+                }
+            }
+        });
+    }
+
+    /// Zellige star-and-cross field: khatam stars on a square lattice whose axis tips
+    /// touch, leaving the classic cross between them. One cached geometry per field.
+    pub fn zellige(&self, r: R, cell: f32, c: Rgb, a: f32, width: f32) {
+        thread_local! { static CACHE: RefCell<HashMap<(i32, i32, i32, i32, i32), ID2D1PathGeometry>> = RefCell::new(HashMap::new()); }
+        let key = (r.x as i32, r.y as i32, r.w as i32, r.h as i32, cell as i32);
+        let geo = CACHE.with(|m| {
+            if let Some(g) = m.borrow().get(&key) { return Some(g.clone()); }
+            let geo = with_gfx(|g| unsafe {
+                let geo = g.d2d.CreatePathGeometry().ok()?;
+                let sink = geo.Open().ok()?;
+                let cols = (r.w / cell).ceil() as i32 + 1;
+                let rows = (r.h / cell).ceil() as i32 + 1;
+                for j in 0..=rows {
+                    for i in 0..=cols {
+                        Self::khatam_figure(&sink, r.x + i as f32 * cell, r.y + j as f32 * cell, cell * 0.5);
+                    }
+                }
+                sink.Close().ok()?;
+                Some(geo)
+            })?;
+            let mut m = m.borrow_mut();
+            if m.len() > 16 { m.clear(); }
+            m.insert(key, geo.clone());
+            Some(geo)
+        });
+        if let Some(geo) = geo {
+            let b = self.use_color(c, a);
+            self.clip(r);
+            unsafe { self.rt.DrawGeometry(&geo, b, width, None); }
+            self.unclip();
+        }
+    }
+
+    pub fn polyline(&self, pts: &[(f32, f32)], c: Rgb, a: f32, width: f32) {
+        if pts.len() < 2 { return; }
+        let b = self.use_color(c, a);
+        with_gfx(|g| unsafe {
+            if let Ok(geo) = g.d2d.CreatePathGeometry() {
+                if let Ok(sink) = geo.Open() {
+                    sink.BeginFigure(Vector2 { X: pts[0].0, Y: pts[0].1 }, D2D1_FIGURE_BEGIN_HOLLOW);
+                    for p in &pts[1..] { sink.AddLine(Vector2 { X: p.0, Y: p.1 }); }
+                    sink.EndFigure(D2D1_FIGURE_END_OPEN);
+                    let _ = sink.Close();
+                    self.rt.DrawGeometry(&geo, b, width, None);
+                }
+            }
+        });
+    }
+
+    pub fn disc_a(&self, cx: f32, cy: f32, r: f32, c: Rgb, a: f32) {
+        let b = self.use_color(c, a);
+        let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: r, radiusY: r };
+        unsafe { self.rt.FillEllipse(&e, b); }
     }
 
     pub fn clip(&self, r: R) { unsafe { self.rt.PushAxisAlignedClip(&r.d2d(), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); } }

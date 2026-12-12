@@ -147,6 +147,10 @@ fn draw_card(c: &Canvas, j: &Job, w: f32, h: f32) {
     let panel = R::new(0.0, 0.0, w, h);
     c.fill_a(panel, p.bg, 0.82);
     c.stroke(panel, p.rule, 1.0);
+    // Sky band of the current prayer period, with the zellige field.
+    let sky = crate::views::SKY[match j.snap.current { Prayer::Fajr => 1, Prayer::Dhuhr => 3, Prayer::Asr => 4, Prayer::Maghrib => 5, _ => 0 }];
+    c.fill(R::new(0.0, 0.0, w, 58.0), sky);
+    c.zellige(R::new(w * 0.5, 0.0, w * 0.5, 58.0), 30.0, crate::views::BAND_INK, 0.14, 1.0);
     let body = |s: f32| { let t = Ts::new(s).rtl(rtl); t };
     let name_ts = |s: f32| { let t = Ts::new(s).bold().rtl(rtl); if rtl { t } else { t.display() } };
 

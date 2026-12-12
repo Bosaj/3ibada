@@ -13,9 +13,76 @@ pub struct Look { pub p: Pal, pub lang: Lang, pub rtl: bool }
 pub fn look(a: &App) -> Look { Look { p: pal(a.dark), lang: a.s.lang, rtl: a.s.lang.is_rtl() } }
 
 /// Prayer names are drawn in the body face when Arabic (the display face has no Arabic glyphs).
-fn name_ts(size: f32, rtl: bool) -> Ts {
-    let t = Ts::new(size).bold().rtl(rtl);
-    if rtl { t } else { t.display() }
+pub fn name_ts(size: f32, rtl: bool) -> Ts {
+    // Sitka serif for Latin names, Sakkal Majalla (Naskh, drawn smaller) for Arabic.
+    if rtl { Ts::new(size * 1.3).bold().arabic().rtl(true) } else { Ts::new(size).bold().serif() }
+}
+
+// ---- identity: the sky of the day ------------------------------------------------------
+
+/// Text colour on the sky band.
+pub const BAND_INK: Rgb = 0xF6F1E7;
+pub const SAFFRON: Rgb = 0xF2B632;
+/// Night, dawn, morning, noon, afternoon, sunset: indigo, plum, zellige green,
+/// Majorelle blue, ochre, terracotta.
+pub const SKY: [Rgb; 6] = [0x1B2048, 0x4A3B6B, 0x0E6655, 0x2B35B0, 0x9A5412, 0xA63A26];
+
+/// Which part of the day it is, from today's times.
+pub fn period(a: &App) -> usize {
+    let m = (a.now.secs / 60) as u16;
+    let t = &a.today.t;
+    (0..6).rev().find(|&i| m >= t[i]).map(|i| if i == 5 { 0 } else { i + 1 }).unwrap_or(0)
+}
+
+pub fn sky(a: &App) -> Rgb { SKY[period(a)] }
+
+/// Palette for text drawn on the band.
+pub fn band_look(a: &App) -> Look {
+    let mut p = pal(a.dark);
+    let s = sky(a);
+    p.ink = BAND_INK; p.muted = 0xD9D1C3; p.accent = SAFFRON; p.rule = s; p.panel = s; p.now = SAFFRON;
+    Look { p, lang: a.s.lang, rtl: a.s.lang.is_rtl() }
+}
+
+/// The sky band with its zellige field.
+pub fn band(c: &Canvas, a: &App, r: R, field: R) {
+    c.fill(r, sky(a));
+    c.zellige(field, 46.0, BAND_INK, 0.11, 1.0);
+}
+
+/// The sun's path across the day: arc between sunrise and Maghrib, a shallow dip at
+/// night, a tick for each prayer and a saffron dot for now.
+pub fn day_arc(c: &Canvas, a: &App, r: R) {
+    use std::f32::consts::PI;
+    let t = &a.today.t;
+    let (rise, set) = (t[1] as f32, (t[4] as f32).max(t[1] as f32 + 60.0));
+    let base = r.y + r.h * 0.68;
+    let (hgt, dip) = (r.h * 0.58, r.h * 0.14);
+    let x_of = |m: f32| r.x + r.w * (m / 1440.0);
+    let y_of = |m: f32| {
+        if m >= rise && m <= set { base - hgt * (PI * (m - rise) / (set - rise)).sin() }
+        else {
+            let night = 1440.0 - (set - rise);
+            let k = if m > set { m - set } else { m + 1440.0 - set };
+            base + dip * (PI * k / night).sin()
+        }
+    };
+    c.polyline(&[(r.x, base), (r.right(), base)], BAND_INK, 0.28, 1.0);
+    let pts: Vec<(f32, f32)> = (0..=144).map(|i| { let m = i as f32 * 10.0; (x_of(m), y_of(m)) }).collect();
+    c.polyline(&pts, BAND_INK, 0.85, 1.5);
+    let rtl = a.s.lang.is_rtl();
+    for (i, p) in Prayer::ALL.iter().enumerate() {
+        let m = t[i] as f32;
+        let (x, y) = (x_of(m), y_of(m));
+        c.disc(x, y, 3.5, BAND_INK);
+        // Day prayers are labelled above the arc; the close pairs at dawn and dusk are staggered below.
+        let ly = match i { 2 | 3 => y - 30.0, 0 | 4 => base + 10.0, _ => base + 28.0 };
+        c.text_a(i18n::prayer(a.s.lang, *p), R::new(x - 50.0, ly, 100.0, 18.0), Ts::new(11.5).medium().center().rtl(rtl), BAND_INK, 0.8);
+    }
+    let nm = a.now.secs as f32 / 60.0;
+    let (nx, ny) = (x_of(nm), y_of(nm));
+    c.disc_a(nx, ny, 11.0, SAFFRON, 0.25);
+    c.disc(nx, ny, 5.5, SAFFRON);
 }
 
 fn upper_if_latin(s: &str, rtl: bool) -> String { if rtl { s.to_string() } else { s.to_uppercase() } }
@@ -72,8 +139,8 @@ pub fn ledger(c: &Canvas, a: &App, l: &Look, r: R, row_h: f32, name_sz: f32, tim
     let now_min = (a.now.secs / 60) as u16;
     for (i, p) in Prayer::ALL.iter().enumerate() {
         let y = r.y + i as f32 * row_h;
-        let t = a.today.time(*p);
-        let is_next = a.snap.next == *p && a.snap.next_minute == t;
+        let is_next = a.snap.next == *p;
+        let t = if is_next { a.snap.next_minute } else { a.today.time(*p) };
         let passed = !is_next && t <= now_min;
         let marker = *p == Prayer::Chorouq;
         let ink = if is_next { l.p.ink } else if passed || marker { l.p.muted } else { l.p.ink };
@@ -157,8 +224,10 @@ pub const FLYOUT_FOOT: f32 = 42.0;
 pub fn draw_flyout(c: &Canvas, a: &App, w: f32, h: f32) {
     let l = look(a);
     c.clear(l.p.panel);
-    header(c, a, &l, w, 56.0);
-    hero(c, a, &l, R::new(0.0, 60.0, w, 74.0), 26.0, 26.0);
+    band(c, a, R::new(0.0, 0.0, w, 134.0), R::new(w * 0.56, 0.0, w * 0.44, 134.0));
+    let bl = band_look(a);
+    header(c, a, &bl, w, 56.0);
+    hero(c, a, &bl, R::new(0.0, 60.0, w, 74.0), 26.0, 26.0);
     ledger(c, a, &l, R::new(0.0, 134.0, w, 192.0), 32.0, 14.0, 15.0);
     let fy = h - FLYOUT_FOOT;
     c.fill(R::new(0.0, fy, w, FLYOUT_FOOT), l.p.bg);
@@ -184,7 +253,8 @@ pub const WIDGET_H: f32 = 48.0 + 6.0 * 30.0 + 38.0;
 pub fn draw_widget(c: &Canvas, a: &App, w: f32, h: f32) {
     let l = look(a);
     c.clear(l.p.panel);
-    header(c, a, &l, w, 48.0);
+    band(c, a, R::new(0.0, 0.0, w, 48.0), R::new(w * 0.6, 0.0, w * 0.4, 48.0));
+    header(c, a, &band_look(a), w, 48.0);
     ledger(c, a, &l, R::new(0.0, 48.0, w, 180.0), 30.0, 14.0, 15.0);
     let fy = h - 38.0;
     c.fill(R::new(0.0, fy, w, 38.0), l.p.bg);
@@ -200,10 +270,9 @@ pub const BANNER_W: f32 = 372.0;
 pub const BANNER_H: f32 = 92.0;
 
 pub fn draw_banner(c: &Canvas, a: &App, w: f32, h: f32) {
-    let l = look(a);
-    c.clear(l.p.panel);
-    c.fill(R::new(0.0, 0.0, 6.0, h), l.p.now);
-    c.stroke(R::new(0.0, 0.0, w, h), l.p.rule, 1.0);
+    let l = band_look(a);
+    band(c, a, R::new(0.0, 0.0, w, h), R::new(w * 0.62, 0.0, w * 0.38, h));
+    c.fill(R::new(0.0, 0.0, 6.0, h), SAFFRON);
     let Some(b) = &a.banner else { return };
     let time = fmt_hm(b.minute, a.s.hour24);
     let fits = measure(&b.title, name_ts(30.0, l.rtl)) < w - 170.0;
