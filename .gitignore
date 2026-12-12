@@ -24,3 +24,8 @@ native/target/
 
 ## Packaging output
 dist/
+
+## Xcode
+ios/*.xcodeproj/
+ios/IbadaKit/.build/
+xcuserdata/
