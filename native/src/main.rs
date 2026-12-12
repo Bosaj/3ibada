@@ -13,6 +13,7 @@ mod hijri;
 mod i18n;
 mod lockscreen;
 mod model;
+mod package;
 mod qibla;
 mod schedule;
 mod settings;
@@ -32,7 +33,7 @@ fn main() {
     use windows::Win32::System::Threading::CreateMutexW;
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW};
 
-    let background = std::env::args().any(|a| a == "--background");
+    let background = std::env::args().any(|a| a == "--background") || package::launched_by_startup_task();
     let first_run = !settings::data_dir().join("settings.json").exists();
 
     // One instance only: a second launch just asks the first to show its window.

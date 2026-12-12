@@ -1,6 +1,6 @@
 [package]
 name = "ibada"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 description = "3ibada - native Salat times for the Windows taskbar and desktop"
 license = "MIT"
@@ -54,6 +54,9 @@ features = [
   "Storage",
   "Storage_Streams",
   "System_UserProfile",
+  "ApplicationModel",
+  "ApplicationModel_Activation",
+  "Win32_Storage_Packaging_Appx",
 ]
 
 [build-dependencies]

@@ -21,3 +21,6 @@ coverage/
 
 ## Rust build output
 native/target/
+
+## Packaging output
+dist/

@@ -85,6 +85,7 @@ fn reg_light_flag(name: &str) -> bool {
 // ---- autostart --------------------------------------------------------------------------
 
 pub fn set_autostart(on: bool) {
+    if crate::package::is_packaged() { crate::package::set_startup_task(on); return; }
     unsafe {
         let mut key = HKEY::default();
         if RegCreateKeyExW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), None, PCWSTR::null(), REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut key, None).is_err() {
