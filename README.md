@@ -40,6 +40,8 @@ The design follows the sky: the top band takes the colour of the current prayer 
 - **Ramadan mode**: suhoor and imsak reminders, iftar alert, imsak/iftar strip on Today.
 - **Islamic calendar**: Eid, Arafah, Ashura, Mawlid, Isra, white days in the Month view; reminder on the eve.
 - **Friday and adhkar**: Surat al-Kahf and Jumu'a reminders, optional morning and evening adhkar.
+- **Your fonts**: pick any installed font for Arabic and for Latin names, or load a .ttf/.otf file; every font is previewed in its own face.
+- **Pictures**: a header photo of a great mosque (the Kaaba, the Prophet's Mosque, al-Aqsa, Hassan II, Koutoubia, Kairouan, Sultan Ahmed, Sheikh Zayed, Badshahi, the Alhambra, Córdoba), one per day or one you choose, optionally on the lock screen too. Photos come from Wikimedia Commons under open licences, are downloaded on demand and credited in the app.
 - **Keyboard**: Win+Alt+P opens the flyout from anywhere; in the Studio 1-5, Ctrl+Tab, arrows, Esc.
 
 ## Microsoft Store (MSIX)

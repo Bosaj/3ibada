@@ -23,7 +23,7 @@ use windows::Storage::Streams::DataReader;
 use windows::Storage::StorageFile;
 use windows::System::UserProfile::LockScreen;
 
-pub struct Job { pub day: Day, pub snap: Snapshot, pub city: String, pub lang: Lang, pub hour24: bool, pub place: LockPlace }
+pub struct Job { pub day: Day, pub snap: Snapshot, pub city: String, pub lang: Lang, pub hour24: bool, pub place: LockPlace, pub base: Option<PathBuf> }
 
 pub static MESSAGE: Mutex<String> = Mutex::new(String::new());
 
@@ -75,7 +75,9 @@ pub fn restore() -> Result<(), String> {
 
 pub fn apply(job: &Job) -> Result<(), String> {
     unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
-    let base = ensure_backup()?;
+    // Back up the original first, even when a chosen picture is used as the base.
+    let original = ensure_backup()?;
+    let base = match &job.base { Some(p) if p.exists() => p.clone(), _ => original };
     let (w, h) = unsafe { (GetSystemMetrics(SM_CXSCREEN).max(1280) as u32, GetSystemMetrics(SM_CYSCREEN).max(720) as u32) };
     let out = dir().join("live.png");
     render(job, &base, w, h, &out)?;

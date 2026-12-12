@@ -97,6 +97,18 @@ impl<'a, 'b> B<'a, 'b> {
         self.txt(value, val_r, Ts::new(14.0).display().medium().center(), self.p.ink);
     }
 
+    /// Label on the left, current value in a field on the right; the whole row opens a picker.
+    fn choice(&mut self, row: R, label: &str, value: &str, act: Act) {
+        let hot = self.hit(row, act);
+        if hot { self.c.fill(row, self.p.field); }
+        self.txt(label, R::new(row.x + 8.0, row.y, row.w * 0.4, row.h), Ts::new(14.0), self.p.ink);
+        let f = R::new(row.right() - 328.0, row.y + 7.0, 320.0, row.h - 14.0);
+        self.c.fill(f, self.p.panel);
+        self.c.stroke(f, if hot { self.p.accent } else { self.p.rule }, 1.0);
+        self.txt(value, R::new(f.x + 12.0, f.y, f.w - 40.0, f.h), Ts::new(13.0).medium(), self.p.ink);
+        self.txt("›", R::new(f.right() - 28.0, f.y, 20.0, f.h), Ts::new(18.0).center(), self.p.muted);
+    }
+
     fn section(&self, x: f32, y: f32, w: f32, title: &str) {
         self.txt(&title.to_uppercase(), R::new(x, y, w, 20.0), Ts::new(11.0).bold(), self.p.muted);
         self.c.hline(x, x + w, y + 22.0, self.p.rule);
@@ -110,7 +122,11 @@ pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
     let tab = a.ui.tab;
     // The sky band: the whole hero on Today, the masthead elsewhere.
     let band_h = if tab == Tab::Today { HERO_H } else { MAST_H };
-    crate::views::band(c, a, R::new(0.0, 0.0, w, band_h), R::new(w * 0.52, 0.0, w * 0.48, band_h));
+    let pic = crate::pictures::chosen(&a.s.picture, a.today.date.days()).filter(|p| crate::pictures::ready(p));
+    match pic {
+        Some(p) if tab == Tab::Today => crate::views::band_photo(c, a, R::new(0.0, 0.0, w, band_h), p),
+        _ => crate::views::band(c, a, R::new(0.0, 0.0, w, band_h), R::new(w * 0.52, 0.0, w * 0.48, band_h)),
+    }
     match tab {
         Tab::Today => today(&mut b, a, w, h),
         Tab::Month => month(&mut b, a, w, h),
@@ -119,6 +135,7 @@ pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
         Tab::Settings => settings(&mut b, a, w, h),
     }
     masthead(&mut b, a, w);
+    if let Some(kind) = a.ui.picker { picker(&mut b, a, w, h, kind); }
     a.ui.hits = b.hits;
 }
 
@@ -451,6 +468,82 @@ fn place(b: &mut B, a: &mut App, w: f32, h: f32) {
     a.ui.scroll[2] = a.ui.scroll[2].clamp(0.0, (a.ui.content_h[2] - pane.h + 48.0).max(0.0));
 }
 
+// ---- Picker (fonts, pictures) -------------------------------------------------------------
+
+fn picker(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
+    let c = b.c;
+    let area = R::new(0.0, MAST_H, w, h - MAST_H);
+    c.fill(area, b.p.bg);
+    let title = match kind { Picker::Arabic => K::ArabicFont, Picker::Latin => K::LatinFont, Picker::Picture => K::Picture };
+    b.clip = area;
+    b.txt(i18n::t(b.lang, title), R::new(32.0, MAST_H + 14.0, w - 200.0, 36.0), Ts::new(22.0).bold().serif(), b.p.ink);
+    let _ = b.button_auto(w - 32.0, MAST_H + 16.0, i18n::t(b.lang, K::Close), Act::ClosePicker, true);
+    let list = R::new(32.0, MAST_H + 64.0, w - 64.0, h - MAST_H - 76.0);
+    c.hline(list.x, list.right(), list.y - 0.5, b.p.ink);
+    let row_h = if kind == Picker::Picture { 88.0 } else { 52.0 };
+    let n = if kind == Picker::Picture { crate::pictures::PICS.len() + 2 } else { a.ui.font_list.len() + 1 };
+    a.ui.picker_scroll = a.ui.picker_scroll.clamp(0.0, (n as f32 * row_h - list.h).max(0.0));
+    b.clip = list;
+    c.clip(list);
+    let sample_ar = "الله أكبر · حيّ على الصلاة · ١٤٤٨";
+    let sample_la = "Fajr 05:43 · Dhuhr · Asr · Maghrib · Isha";
+    for i in 0..n {
+        let y = list.y + i as f32 * row_h - a.ui.picker_scroll;
+        if y + row_h < list.y || y > list.bottom() { continue; }
+        let r = R::new(list.x, y, list.w, row_h);
+        let (act, selected) = match kind {
+            Picker::Picture => {
+                let v = i as i32 - 2;
+                let sel = match v { -2 => a.s.picture == "none", -1 => a.s.picture == "daily", k => a.s.picture == crate::pictures::PICS[k as usize].id };
+                (Act::PickPicture(v), sel)
+            }
+            _ => {
+                let cur = if kind == Picker::Arabic { &a.s.arabic_font } else { &a.s.latin_font };
+                let sel = if i == 0 { cur.is_empty() } else { *cur == a.ui.font_list[i - 1] };
+                (Act::PickFont(if i == 0 { usize::MAX } else { i - 1 }), sel)
+            }
+        };
+        let hot = b.hit(r, act);
+        if selected || hot { c.fill(r, if selected { b.p.panel } else { b.p.field }); }
+        if selected { c.fill(R::new(r.x, r.y + 8.0, 3.0, r.h - 16.0), b.p.now); }
+        c.hline(r.x, r.right(), r.bottom() - 0.5, b.p.rule);
+        match kind {
+            Picker::Picture => {
+                let thumb = R::new(r.x + 16.0, r.y + 10.0, 120.0, r.h - 20.0);
+                let (title, sub) = match i {
+                    0 => (i18n::t(b.lang, K::NoPicture).to_string(), String::new()),
+                    1 => (i18n::t(b.lang, K::DailyPicture).to_string(), String::new()),
+                    k => { let p = &crate::pictures::PICS[k - 2]; (format!("{} · {}", crate::pictures::name(p, b.lang), p.place), crate::pictures::credit(p)) }
+                };
+                if i >= 2 {
+                    let p = &crate::pictures::PICS[i - 2];
+                    if !c.photo(&crate::pictures::path(p), thumb, 1.0) { c.fill(thumb, b.p.field); c.text("…", thumb, Ts::new(16.0).center(), b.p.muted); }
+                } else {
+                    c.fill(thumb, crate::views::sky(a));
+                    c.zellige(thumb, 22.0, crate::views::BAND_INK, 0.2, 1.0);
+                }
+                b.txt(&title, R::new(thumb.right() + 16.0, r.y + 14.0, r.w - 170.0, 30.0), Ts::new(16.0).medium(), b.p.ink);
+                c.text(&sub, R::new(thumb.right() + 16.0, r.y + 44.0, r.w - 170.0, 22.0), Ts::new(11.5), b.p.muted);
+            }
+            _ => {
+                let rtl = kind == Picker::Arabic;
+                let sample = if rtl { sample_ar } else { sample_la };
+                let (name, family) = if i == 0 {
+                    let d = if rtl { "Bouazzi Maghribi" } else { "Sitka Banner" };
+                    (format!("{} · {d}", i18n::t(b.lang, K::DefaultFont)), d.to_string())
+                } else { (a.ui.font_list[i - 1].clone(), a.ui.font_list[i - 1].clone()) };
+                c.text(&name, R::new(r.x + 16.0, r.y, r.w * 0.38, r.h), Ts::new(13.0).medium(), b.p.ink);
+                if rtl {
+                    c.text_family(sample, R::new(r.x + r.w * 0.4, r.y, r.w * 0.6 - 16.0, r.h), &family, 22.0, true, b.p.ink);
+                } else {
+                    c.text_family(sample, R::new(r.x + r.w * 0.4, r.y, r.w * 0.6 - 16.0, r.h), &family, 18.0, false, b.p.ink);
+                }
+            }
+        }
+    }
+    c.unclip();
+}
+
 // ---- Settings ---------------------------------------------------------------------------
 
 fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
@@ -518,6 +611,21 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
         b.txt(i18n::prayer(lg, *p), r, Ts::new(12.0).medium().center(), if on { b.p.on_accent } else { b.p.muted });
     }
     y += 70.0 + 18.0;
+
+    b.section(x, y, colw, i18n::t(lg, K::Appearance)); y += 30.0;
+    let def = i18n::t(lg, K::DefaultFont);
+    let ar = if s.arabic_font.is_empty() { format!("{def} · Bouazzi Maghribi") } else { s.arabic_font.clone() };
+    let la = if s.latin_font.is_empty() { format!("{def} · Sitka Banner") } else { s.latin_font.clone() };
+    b.choice(R::new(x, y, colw, rh), i18n::t(lg, K::ArabicFont), &ar, Act::OpenPicker(Picker::Arabic)); y += rh;
+    b.choice(R::new(x, y, colw, rh), i18n::t(lg, K::LatinFont), &la, Act::OpenPicker(Picker::Latin)); y += rh;
+    let _ = b.button_auto(x + colw - 8.0, y + 8.0, i18n::t(lg, K::LoadFont), Act::LoadFont, false); y += rh;
+    let pic_label = match s.picture.as_str() {
+        "none" | "" => i18n::t(lg, K::NoPicture).to_string(),
+        "daily" => i18n::t(lg, K::DailyPicture).to_string(),
+        id => crate::pictures::PICS.iter().find(|p| p.id == id).map(|p| crate::pictures::name(p, lg).to_string()).unwrap_or_default(),
+    };
+    b.choice(R::new(x, y, colw, rh), i18n::t(lg, K::Picture), &pic_label, Act::OpenPicker(Picker::Picture)); y += rh;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::PicLock), s.picture_on_lock, Act::PicLock); y += rh + 18.0;
 
     b.section(x, y, colw, i18n::t(lg, K::Reminders)); y += 30.0;
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::RamadanMode), s.ramadan_mode, Act::Ramadan); y += rh;

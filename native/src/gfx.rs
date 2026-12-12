@@ -97,10 +97,68 @@ fn maghribi_collection(dw: &IDWriteFactory) -> Option<IDWriteFontCollection> {
     }
 }
 
+/// User font choice, shared with the lock-screen worker thread.
+pub struct FontChoice { pub version: u32, pub arabic: String, pub latin: String, pub files: Vec<String> }
+pub static FONTS: std::sync::Mutex<FontChoice> = std::sync::Mutex::new(FontChoice { version: 0, arabic: String::new(), latin: String::new(), files: Vec::new() });
+
+pub fn set_fonts(arabic: &str, latin: &str, files: &[String]) {
+    if let Ok(mut f) = FONTS.lock() {
+        if f.arabic != arabic || f.latin != latin || f.files != files {
+            f.version += 1;
+            f.arabic = arabic.into();
+            f.latin = latin.into();
+            f.files = files.to_vec();
+        }
+    }
+}
+
+/// Private collection: the embedded Maghribi font plus any files the user loaded.
+fn private_collection(dw: &IDWriteFactory, files: &[String]) -> Option<IDWriteFontCollection> {
+    unsafe {
+        let f5: IDWriteFactory5 = dw.cast().ok()?;
+        let builder = f5.CreateFontSetBuilder().ok()?;
+        if let Ok(loader) = f5.CreateInMemoryFontFileLoader() {
+            if f5.RegisterFontFileLoader(&loader).is_ok() {
+                if let Ok(file) = loader.CreateInMemoryFontFileReference(dw, MAGHRIBI_TTF.as_ptr() as *const _, MAGHRIBI_TTF.len() as u32, None) {
+                    let _ = builder.AddFontFile(&file);
+                }
+            }
+        }
+        for path in files {
+            if let Ok(file) = f5.CreateFontFileReference(&HSTRING::from(path.as_str()), None) { let _ = builder.AddFontFile(&file); }
+        }
+        let set = builder.CreateFontSet().ok()?;
+        f5.CreateFontCollectionFromFontSet(&set).ok()?.cast().ok()
+    }
+}
+
+fn has_family(coll: &IDWriteFontCollection, name: &str) -> bool {
+    let mut idx = 0u32;
+    let mut exists = windows::core::BOOL::default();
+    unsafe { coll.FindFamilyName(&HSTRING::from(name), &mut idx, &mut exists).is_ok() && exists.as_bool() }
+}
+
+fn family_name(fam: &IDWriteFontFamily) -> Option<String> {
+    unsafe {
+        let names = fam.GetFamilyNames().ok()?;
+        let mut i = 0u32;
+        let mut ok = windows::core::BOOL::default();
+        let _ = names.FindLocaleName(&HSTRING::from("en-us"), &mut i, &mut ok);
+        if !ok.as_bool() { i = 0; }
+        let len = names.GetStringLength(i).ok()? as usize;
+        let mut buf = vec![0u16; len + 1];
+        names.GetString(i, &mut buf).ok()?;
+        Some(String::from_utf16_lossy(&buf[..len]))
+    }
+}
+
 pub struct Gfx {
     pub d2d: ID2D1Factory,
     pub dw: IDWriteFactory,
     maghribi: Option<IDWriteFontCollection>,
+    fonts_version: u32,
+    arabic: String,
+    latin: String,
     formats: HashMap<(u32, i32, Font, Align, bool), IDWriteTextFormat>,
 }
 
@@ -113,25 +171,90 @@ pub fn with_gfx<R>(f: impl FnOnce(&mut Gfx) -> R) -> R {
             let d2d: ID2D1Factory = unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None).expect("Direct2D") };
             let dw: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("DirectWrite") };
             let maghribi = maghribi_collection(&dw);
-            *g = Some(Gfx { d2d, dw, maghribi, formats: HashMap::new() });
+            *g = Some(Gfx { d2d, dw, maghribi, fonts_version: 0, arabic: String::new(), latin: String::new(), formats: HashMap::new() });
         }
         f(g.as_mut().unwrap())
     })
 }
 
 impl Gfx {
+    /// Pick up a font change made in Settings (any thread).
+    fn sync_fonts(&mut self) {
+        let Ok(f) = FONTS.lock() else { return };
+        if f.version == self.fonts_version { return; }
+        self.fonts_version = f.version;
+        self.arabic = f.arabic.clone();
+        self.latin = f.latin.clone();
+        self.maghribi = private_collection(&self.dw, &f.files).or_else(|| maghribi_collection(&self.dw));
+        self.formats.clear();
+    }
+
+    /// Collection that holds `family`: the private one, or None for the system fonts.
+    fn collection_for(&self, family: &str) -> Option<IDWriteFontCollection> {
+        self.maghribi.as_ref().filter(|c| has_family(c, family)).cloned()
+    }
+
+    /// Font families for the picker: private fonts first, then installed ones.
+    /// With `arabic_only`, only families that can draw Arabic letters.
+    pub fn families(&mut self, arabic_only: bool) -> Vec<String> {
+        self.sync_fonts();
+        let mut out: Vec<String> = Vec::new();
+        let mut sys: Option<IDWriteFontCollection> = None;
+        unsafe { let _ = self.dw.GetSystemFontCollection(&mut sys, false); }
+        for coll in [self.maghribi.clone(), sys].into_iter().flatten() {
+            let n = unsafe { coll.GetFontFamilyCount() };
+            let mut part: Vec<String> = Vec::new();
+            for i in 0..n {
+                let Ok(fam) = (unsafe { coll.GetFontFamily(i) }) else { continue };
+                if arabic_only {
+                    let ok = unsafe { fam.GetFirstMatchingFont(DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL) }
+                        .ok().and_then(|f| unsafe { f.HasCharacter(0x0627) }.ok()).map(|b| b.as_bool()).unwrap_or(false);
+                    if !ok { continue; }
+                }
+                if let Some(name) = family_name(&fam) { if !out.contains(&name) && !part.contains(&name) { part.push(name); } }
+            }
+            part.sort_by_key(|s| s.to_lowercase());
+            out.extend(part);
+        }
+        out
+    }
+
+    /// A text format for an explicit family (picker previews).
+    pub fn format_family(&mut self, family: &str, size: f32, rtl: bool) -> Option<IDWriteTextFormat> {
+        self.sync_fonts();
+        let coll = self.collection_for(family);
+        let fmt = unsafe { self.dw.CreateTextFormat(&HSTRING::from(family), coll.as_ref(), DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &HSTRING::from("en-us")).ok()? };
+        unsafe {
+            let _ = fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            let _ = fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            if rtl { let _ = fmt.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT); let _ = fmt.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING); }
+        }
+        Some(fmt)
+    }
+
     fn format(&mut self, ts: &Ts) -> IDWriteTextFormat {
+        self.sync_fonts();
         let key = ts.key();
         if let Some(f) = self.formats.get(&key) { return f.clone(); }
         // Arabic (right-to-left) text uses Aldhabi, the Maghribi-style face shipped with Windows.
         let maghribi = ts.rtl && ts.font != Font::Display;
         let maghribi = maghribi || matches!(ts.font, Font::Arabic | Font::Callig);
-        let embedded = maghribi && self.maghribi.is_some();
-        let family = if embedded { MAGHRIBI_FAMILY } else if maghribi { "Aldhabi" } else {
-            match ts.font { Font::Body => "Segoe UI", Font::Display => "Bahnschrift", Font::Serif => "Sitka Banner", Font::Arabic | Font::Callig => "Aldhabi" }
+        let default_arabic = if self.maghribi.is_some() { MAGHRIBI_FAMILY } else { "Aldhabi" };
+        let family: String = if maghribi {
+            if self.arabic.is_empty() { default_arabic.into() } else { self.arabic.clone() }
+        } else {
+            match ts.font {
+                Font::Body => "Segoe UI".into(),
+                Font::Display => "Bahnschrift".into(),
+                Font::Serif => if self.latin.is_empty() { "Sitka Banner".into() } else { self.latin.clone() },
+                Font::Arabic | Font::Callig => default_arabic.into(),
+            }
         };
-        let collection = if embedded { self.maghribi.clone() } else { None };
-        let size = if maghribi && ts.font == Font::Body { ts.size * 1.42 } else { ts.size };
+        let family = family.as_str();
+        let collection = self.collection_for(family);
+        // The Maghribi faces are drawn small for their size; other Arabic fonts are not.
+        let small_face = family == MAGHRIBI_FAMILY || family == "Aldhabi";
+        let size = if maghribi && ts.font == Font::Body && small_face { ts.size * 1.42 } else { ts.size };
         let fmt = unsafe {
             self.dw
                 .CreateTextFormat(&HSTRING::from(family), collection.as_ref(), DWRITE_FONT_WEIGHT(ts.weight), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &HSTRING::from("en-us"))
@@ -412,6 +535,36 @@ impl<'a> Canvas<'a> {
         unsafe { self.rt.FillEllipse(&e, b); }
     }
 
+    /// Draw a JPEG/PNG scaled to cover `r`. Decoded once per render target and cached.
+    pub fn photo(&self, path: &std::path::Path, r: R, alpha: f32) -> bool {
+        thread_local! { static CACHE: RefCell<HashMap<(usize, std::path::PathBuf), ID2D1Bitmap>> = RefCell::new(HashMap::new()); }
+        let key = (self.rt.as_raw() as usize, path.to_path_buf());
+        let bmp = CACHE.with(|m| {
+            if let Some(b) = m.borrow().get(&key) { return Some(b.clone()); }
+            let b = unsafe { load_bitmap(self.rt, path) }?;
+            let mut m = m.borrow_mut();
+            if m.len() > 24 { m.clear(); }
+            m.insert(key.clone(), b.clone());
+            Some(b)
+        });
+        let Some(bmp) = bmp else { return false };
+        unsafe {
+            let s = bmp.GetSize();
+            let scale = (r.w / s.width).max(r.h / s.height);
+            let (sw, sh) = (r.w / scale, r.h / scale);
+            let src = D2D_RECT_F { left: (s.width - sw) / 2.0, top: (s.height - sh) / 2.0, right: (s.width + sw) / 2.0, bottom: (s.height + sh) / 2.0 };
+            self.rt.DrawBitmap(&bmp, Some(&r.d2d()), alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, Some(&src));
+        }
+        true
+    }
+
+    pub fn text_family(&self, s: &str, r: R, family: &str, size: f32, rtl: bool, c: Rgb) {
+        let Some(fmt) = with_gfx(|g| g.format_family(family, size, rtl)) else { return };
+        let wide: Vec<u16> = s.encode_utf16().collect();
+        let b = self.use_color(c, 1.0);
+        unsafe { self.rt.DrawText(&wide, &fmt, &r.d2d(), b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL); }
+    }
+
     pub fn clip(&self, r: R) { unsafe { self.rt.PushAxisAlignedClip(&r.d2d(), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); } }
     pub fn unclip(&self) { unsafe { self.rt.PopAxisAlignedClip(); } }
 
@@ -423,6 +576,17 @@ impl<'a> Canvas<'a> {
         let b = self.use_color(c, a);
         unsafe { self.rt.DrawText(&wide, &fmt, &r.d2d(), b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL); }
     }
+}
+
+unsafe fn load_bitmap(rt: &ID2D1RenderTarget, path: &std::path::Path) -> Option<ID2D1Bitmap> {
+    use windows::Win32::Graphics::Imaging::*;
+    use windows::Win32::System::Com::*;
+    let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    let dec = wic.CreateDecoderFromFilename(&HSTRING::from(path.to_string_lossy().as_ref()), None, windows::Win32::Foundation::GENERIC_READ, WICDecodeMetadataCacheOnDemand).ok()?;
+    let frame = dec.GetFrame(0).ok()?;
+    let conv = wic.CreateFormatConverter().ok()?;
+    conv.Initialize(&frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeMedianCut).ok()?;
+    rt.CreateBitmapFromWicBitmap(&conv, None).ok()
 }
 
 // Keep `Interface` in scope for COM casts used by callers.

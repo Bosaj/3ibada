@@ -312,6 +312,7 @@ fn tick() {
     }).unwrap_or_default();
     let lock_due = with(|a| { let key = (a.today.date, a.snap.current); let due = a.s.lock_enabled && a.last_lock != Some(key); if due { a.last_lock = Some(key); } due }).unwrap_or(false);
     if lock_due { run_lock_apply(); }
+    ensure_pictures(false);
     if !with(|a| a.studio_visible).unwrap_or(false) { win::trim_memory(); }
     layout_pill();
     redraw_all();
@@ -453,8 +454,55 @@ pub fn register_hotkey() {
     }
 }
 
+static PIC_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Download the chosen picture (or all of them, for the picker) on a worker thread.
+pub fn ensure_pictures(all: bool) {
+    use std::sync::atomic::Ordering;
+    let wanted: Vec<&'static crate::pictures::Pic> = if all {
+        crate::pictures::PICS.iter().filter(|p| !crate::pictures::ready(p)).collect()
+    } else {
+        with(|a| crate::pictures::chosen(&a.s.picture, a.today.date.days())).flatten().filter(|p| !crate::pictures::ready(p)).into_iter().collect()
+    };
+    if wanted.is_empty() || PIC_BUSY.swap(true, Ordering::SeqCst) { return; }
+    let core = hw().core.0 as isize;
+    std::thread::spawn(move || {
+        for p in wanted {
+            if crate::pictures::download(p) {
+                unsafe { let _ = PostMessageW(Some(HWND(core as *mut _)), WM_PICTURE, WPARAM(0), LPARAM(0)); }
+            }
+        }
+        PIC_BUSY.store(false, Ordering::SeqCst);
+    });
+}
+
+fn apply_fonts() {
+    if let Some((ar, la, files)) = with(|a| (a.s.arabic_font.clone(), a.s.latin_font.clone(), a.s.font_files.clone())) {
+        crate::gfx::set_fonts(&ar, &la, &files);
+    }
+}
+
+fn load_font_file() -> bool {
+    let h = hw();
+    let mut buf = [0u16; 520];
+    let filter: Vec<u16> = "Fonts\0*.ttf;*.otf;*.ttc\0\0".encode_utf16().collect();
+    let mut ofn = OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32, hwndOwner: h.studio, lpstrFilter: PCWSTR(filter.as_ptr()),
+        lpstrFile: windows::core::PWSTR(buf.as_mut_ptr()), nMaxFile: buf.len() as u32, Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER,
+        ..Default::default()
+    };
+    if !unsafe { GetOpenFileNameW(&mut ofn).as_bool() } { return false; }
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
+    let path = String::from_utf16_lossy(&buf[..n]);
+    with(|a| if !a.s.font_files.contains(&path) { a.s.font_files.push(path); a.save(); });
+    true
+}
+
 fn lock_job() -> Option<lockscreen::Job> {
-    with(|a| lockscreen::Job { day: a.today, snap: a.snap, city: a.s.location.display(a.s.lang).to_string(), lang: a.s.lang, hour24: a.s.hour24, place: a.s.lock_place })
+    with(|a| {
+        let base = if a.s.picture_on_lock { crate::pictures::chosen(&a.s.picture, a.today.date.days()).filter(|p| crate::pictures::ready(p)).map(crate::pictures::path) } else { None };
+        lockscreen::Job { day: a.today, snap: a.snap, city: a.s.location.display(a.s.lang).to_string(), lang: a.s.lang, hour24: a.s.hour24, place: a.s.lock_place, base }
+    })
 }
 
 fn run_lock_apply() {
@@ -471,7 +519,7 @@ fn step(v: i32, d: i32, lo: i32, hi: i32) -> i32 { (v + d).clamp(lo, hi) }
 
 pub fn apply(act: Act) {
     #[derive(Default)]
-    struct Fx { hotkey: bool, lock_apply: bool, lock_restore: bool, layout: bool, reload: bool, tab: bool, test: bool, choose: bool, export: bool, online: Option<String>, autostart: Option<bool>, theme: bool, rearm: bool }
+    struct Fx { fonts: bool, pics_all: bool, pics_one: bool, load_font: bool, open_fonts: Option<Picker>, hotkey: bool, lock_apply: bool, lock_restore: bool, layout: bool, reload: bool, tab: bool, test: bool, choose: bool, export: bool, online: Option<String>, autostart: Option<bool>, theme: bool, rearm: bool }
     let mut fx = Fx::default();
     with(|a| {
         match act {
@@ -520,6 +568,21 @@ pub fn apply(act: Act) {
             Act::Adhkar => a.s.adhkar_reminders = !a.s.adhkar_reminders,
             Act::Events => a.s.event_reminders = !a.s.event_reminders,
             Act::Hotkey => { a.s.hotkey = !a.s.hotkey; fx.hotkey = true; }
+            Act::OpenPicker(k) => { a.ui.picker = Some(k); a.ui.picker_scroll = 0.0; if k == Picker::Picture { fx.pics_all = true; } else { fx.open_fonts = Some(k); } }
+            Act::ClosePicker => a.ui.picker = None,
+            Act::PickFont(i) => {
+                let name = if i == usize::MAX { String::new() } else { a.ui.font_list.get(i).cloned().unwrap_or_default() };
+                if a.ui.picker == Some(Picker::Latin) { a.s.latin_font = name; } else { a.s.arabic_font = name; }
+                a.ui.picker = None;
+                fx.fonts = true; fx.layout = true;
+            }
+            Act::PickPicture(v) => {
+                a.s.picture = match v { -2 => "none".into(), -1 => "daily".into(), k => crate::pictures::PICS[k as usize].id.into() };
+                a.ui.picker = None;
+                fx.pics_one = true;
+            }
+            Act::LoadFont => fx.load_font = true,
+            Act::PicLock => { a.s.picture_on_lock = !a.s.picture_on_lock; fx.lock_apply = a.s.lock_enabled; }
             Act::LockRestore => { fx.lock_restore = true; a.s.lock_enabled = false; }
         }
         a.save();
@@ -530,6 +593,18 @@ pub fn apply(act: Act) {
     if fx.test { let (m, c) = with(|a| (a.s.sound, a.s.custom_sound.clone())).unwrap_or((Sound::Melodic, None)); sound::play(m, c.as_deref()); }
     if fx.choose { choose_sound(); }
     if fx.export { csv_export(); }
+    if fx.load_font && load_font_file() {
+        apply_fonts();
+        let k = with(|a| { a.ui.picker = Some(Picker::Arabic); a.ui.picker_scroll = 0.0; Picker::Arabic }).unwrap_or(Picker::Arabic);
+        fx.open_fonts = Some(k);
+    }
+    if fx.fonts { apply_fonts(); }
+    if let Some(k) = fx.open_fonts {
+        let list = crate::gfx::with_gfx(|g| g.families(k == Picker::Arabic));
+        with(|a| a.ui.font_list = list);
+    }
+    if fx.pics_all { ensure_pictures(true); }
+    if fx.pics_one { ensure_pictures(false); }
     if fx.hotkey { register_hotkey(); }
     if fx.lock_apply { run_lock_apply(); }
     if fx.lock_restore { run_lock_restore(); }
@@ -603,6 +678,7 @@ unsafe extern "system" fn core_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         }
         WM_SHOW_STUDIO => { show_studio(None); LRESULT(0) }
         WM_HOTKEY => { toggle_flyout(); LRESULT(0) }
+        WM_PICTURE => { redraw_all(); LRESULT(0) }
         WM_LOCKDONE => {
             let m = lockscreen::MESSAGE.lock().map(|g| g.clone()).unwrap_or_default();
             with(|a| {
@@ -809,6 +885,7 @@ unsafe extern "system" fn studio_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             let dpi = win::dpi_for(hwnd) as f32;
             let xd = pt.x as f32 * 96.0 / dpi;
             with(|a| {
+                if a.ui.picker.is_some() { a.ui.picker_scroll = (a.ui.picker_scroll - delta * 56.0).max(0.0); return; }
                 let i = match a.ui.tab { Tab::Month | Tab::Settings => 0, Tab::Place => if xd < 430.0 { 1 } else { 2 }, _ => return };
                 a.ui.scroll[i] = (a.ui.scroll[i] - delta * 56.0).max(0.0);
             });
@@ -857,7 +934,7 @@ unsafe extern "system" fn studio_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             match vk {
                 0x31..=0x35 => apply(Act::Tab(Tab::ALL[(vk - 0x31) as usize])),
                 v if v == VK_TAB.0 && ctrl => apply(Act::Tab(Tab::ALL[if shift { (idx + 4) % 5 } else { (idx + 1) % 5 }])),
-                v if v == VK_ESCAPE.0 => hide_studio(),
+                v if v == VK_ESCAPE.0 => { if with(|a| a.ui.picker.is_some()).unwrap_or(false) { apply(Act::ClosePicker) } else { hide_studio() } }
                 v if v == VK_LEFT.0 && tab == Tab::Month => apply(Act::MonthStep(-1)),
                 v if v == VK_RIGHT.0 && tab == Tab::Month => apply(Act::MonthStep(1)),
                 v if v == VK_UP.0 || v == VK_DOWN.0 || v == VK_PRIOR.0 || v == VK_NEXT.0 => {
@@ -890,6 +967,8 @@ pub fn run(background: bool, first_run: bool) {
     TASKBAR_CREATED.with(|t| t.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }));
     tray::add(h.core, "3ibada");
     register_hotkey();
+    apply_fonts();
+    ensure_pictures(false);
     unsafe {
         let _ = WTSRegisterSessionNotification(h.core, 0);
         let _ = SetWinEventHook(3, 3, None, Some(fg_hook), 0, 0, 0); // EVENT_SYSTEM_FOREGROUND, out-of-context
@@ -904,6 +983,12 @@ pub fn run(background: bool, first_run: bool) {
     });
     if std::env::args().any(|a| a == "--flyout") { show_flyout(); }
     if !background || first_run || tab_arg.is_some() { show_studio(tab_arg); }
+    let picker_arg = std::env::args().find_map(|a| a.strip_prefix("--picker=").map(str::to_string));
+    if let Some(p) = picker_arg {
+        let k = match p.as_str() { "latin" => Picker::Latin, "picture" => Picker::Picture, _ => Picker::Arabic };
+        show_studio(Some(Tab::Settings));
+        apply(Act::OpenPicker(k));
+    }
     win::trim_memory();
     unsafe {
         let mut m = MSG::default();

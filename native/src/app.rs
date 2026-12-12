@@ -16,6 +16,10 @@ pub const WM_FOREGROUND: u32 = WM_APP + 12;
 pub const WM_ONLINE: u32 = WM_APP + 13;
 
 pub const WM_LOCKDONE: u32 = WM_APP + 14;
+pub const WM_PICTURE: u32 = WM_APP + 15;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Picker { Arabic, Latin, Picture }
 
 pub const T_TICK: usize = 1;
 pub const T_RETRY: usize = 2;
@@ -66,6 +70,14 @@ pub enum Act {
     Adhkar,
     Events,
     Hotkey,
+    OpenPicker(Picker),
+    ClosePicker,
+    /// Index into the font list; usize::MAX = default font.
+    PickFont(usize),
+    /// -2 none, -1 picture of the day, else index into PICS.
+    PickPicture(i32),
+    LoadFont,
+    PicLock,
 }
 
 #[derive(Clone, Copy)]
@@ -84,6 +96,9 @@ pub struct Ui {
     pub month: (i32, u8),
     pub status: String,
     pub edit: HWND,
+    pub picker: Option<Picker>,
+    pub font_list: Vec<String>,
+    pub picker_scroll: f32,
 }
 
 pub struct Banner { pub title: String, pub minute: u16, pub sub: String }
@@ -137,7 +152,7 @@ pub fn init(first_run: bool) {
         last_minute: now.abs() / 60,
         ui: Ui {
             tab: Tab::Today, hits: Vec::new(), hover: None, scroll: [0.0; 3], content_h: [0.0; 3], query: String::new(),
-            results: (0..crate::cities::CITIES.len()).collect(), online: Vec::new(), month, status: String::new(), edit: HWND::default(),
+            results: (0..crate::cities::CITIES.len()).collect(), online: Vec::new(), month, status: String::new(), edit: HWND::default(), picker: None, font_list: Vec::new(), picker_scroll: 0.0,
         },
         pc_offset, first_run, last_lock: None,
     };

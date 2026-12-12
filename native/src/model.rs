@@ -217,6 +217,15 @@ pub struct Settings {
     pub adhkar_reminders: bool,
     pub event_reminders: bool,
     pub hotkey: bool,
+    /// Font family for Arabic; empty = Bouazzi Maghribi.
+    pub arabic_font: String,
+    /// Font family for Latin prayer names; empty = Sitka Banner.
+    pub latin_font: String,
+    /// Font files the user loaded (.ttf / .otf).
+    pub font_files: Vec<String>,
+    /// "none", "daily" or a picture id.
+    pub picture: String,
+    pub picture_on_lock: bool,
 }
 
 impl Default for Settings {
@@ -229,6 +238,8 @@ impl Default for Settings {
             lock_enabled: false, lock_place: LockPlace::Right,
             ramadan_mode: true, imsak_min: 10, suhoor_min: 45, friday_reminders: true,
             adhkar_reminders: false, event_reminders: true, hotkey: true,
+            arabic_font: String::new(), latin_font: String::new(), font_files: Vec::new(),
+            picture: "daily".into(), picture_on_lock: false,
         }
     }
 }

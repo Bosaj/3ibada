@@ -50,6 +50,16 @@ pub fn band(c: &Canvas, a: &App, r: R, field: R) {
     c.zellige(field, 46.0, BAND_INK, 0.11, 1.0);
 }
 
+/// The band with a photograph under a veil of the sky colour, and its credit.
+pub fn band_photo(c: &Canvas, a: &App, r: R, p: &crate::pictures::Pic) {
+    c.fill(r, sky(a));
+    if c.photo(&crate::pictures::path(p), r, 1.0) { c.fill_a(r, sky(a), 0.6); }
+    c.zellige(R::new(r.x + r.w * 0.52, r.y, r.w * 0.48, r.h), 46.0, BAND_INK, 0.05, 1.0);
+    let rtl = a.s.lang.is_rtl();
+    let line = format!("{} · {}   {}", crate::pictures::name(p, a.s.lang), p.place, crate::pictures::credit(p));
+    c.text_a(&line, R::new(r.x + 24.0, r.bottom() - 20.0, r.w - 48.0, 16.0), Ts::new(10.0).right().rtl(rtl), BAND_INK, 0.75);
+}
+
 /// The sun's path across the day: arc between sunrise and Maghrib, a shallow dip at
 /// night, a tick for each prayer and a saffron dot for now.
 pub fn day_arc(c: &Canvas, a: &App, r: R) {

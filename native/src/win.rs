@@ -196,10 +196,13 @@ pub fn hiword(l: isize) -> i32 { ((l >> 16) & 0xFFFF) as i16 as i32 }
 // ---- http -------------------------------------------------------------------------------
 
 /// Blocking HTTPS GET through WinHTTP (no extra TLS stack in the binary).
-pub fn http_get(url: &str) -> Option<String> {
+pub fn http_get(url: &str) -> Option<String> { http_bytes(url).map(|b| String::from_utf8_lossy(&b).into_owned()) }
+
+/// Blocking HTTPS GET returning the raw body.
+pub fn http_bytes(url: &str) -> Option<Vec<u8>> {
     use windows::Win32::Networking::WinHttp::*;
     unsafe {
-        let agent = wide("3ibada/2.0");
+        let agent = wide("3ibada/2.3 (+https://github.com/Bosaj/3ibada)");
         let session = WinHttpOpen(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
         if session.is_null() { return None; }
         // Older Windows only enables TLS 1.0 by default; ask for 1.2.
@@ -235,9 +238,9 @@ pub fn http_get(url: &str) -> Option<String> {
                                 let mut read = 0u32;
                                 if WinHttpReadData(req, buf.as_mut_ptr() as *mut _, avail, &mut read).is_err() || read == 0 { break; }
                                 body.extend_from_slice(&buf[..read as usize]);
-                                if body.len() > 8 * 1024 * 1024 { break; }
+                                if body.len() > 16 * 1024 * 1024 { break; }
                             }
-                            result = Some(String::from_utf8_lossy(&body).into_owned());
+                            result = Some(body);
                         }
                     }
                     let _ = WinHttpCloseHandle(req);

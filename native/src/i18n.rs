@@ -12,7 +12,7 @@ pub enum K {
     Startup, Notifications, Location, Eco, Previous, NextMonth, Sunrise, FileNone, Tab, SearchPlaceholder,
     LockScreen, LockSync, LockApply, LockRestore, LockRight, LockLeft, LockNote, LockDone, LockFailed, LockRestored,
     Imsak, Iftar, Suhoor, Ramadan, RamadanDay, Jumua, JumuaSub, Kahf, KahfSub, MorningAdhkar, EveningAdhkar, AdhkarSub,
-    Tomorrow, NextEvent, Days, Reminders, RamadanMode, ImsakMin, SuhoorMin, FridayRem, AdhkarRem, EventRem, Hotkey, Hijri, Event, Today2, CardSide,
+    Tomorrow, NextEvent, Days, Reminders, RamadanMode, ImsakMin, SuhoorMin, FridayRem, AdhkarRem, EventRem, Hotkey, Hijri, Event, Today2, CardSide, Appearance, ArabicFont, LatinFont, LoadFont, Picture, NoPicture, DailyPicture, PicLock, DefaultFont,
 }
 
 pub fn t(lang: Lang, k: K) -> &'static str {
@@ -116,6 +116,15 @@ fn base(lang: Lang, k: K) -> &'static str {
         (Hotkey, Ar) => "اختصار Win+Alt+P لعرض المواقيت", (Hotkey, Fr) => "Raccourci Win+Alt+P pour le panneau", (Hotkey, _) => "Win+Alt+P opens the flyout",
         (Hijri, Ar) => "هجري", (Hijri, Fr) => "Hégire", (Hijri, _) => "Hijri",
         (Event, Ar) => "مناسبة", (Event, Fr) => "Événement", (Event, _) => "Event",
+        (Appearance, Ar) => "المظهر والصور", (Appearance, Fr) => "Apparence et images", (Appearance, _) => "Fonts and pictures",
+        (ArabicFont, Ar) => "خط العربية", (ArabicFont, Fr) => "Police arabe", (ArabicFont, _) => "Arabic font",
+        (LatinFont, Ar) => "خط الأسماء اللاتينية", (LatinFont, Fr) => "Police des noms latins", (LatinFont, _) => "Latin font",
+        (LoadFont, Ar) => "تحميل خط من ملف", (LoadFont, Fr) => "Charger une police", (LoadFont, _) => "Load a font file",
+        (Picture, Ar) => "صورة الواجهة", (Picture, Fr) => "Image d'en-tête", (Picture, _) => "Header picture",
+        (NoPicture, Ar) => "بدون صورة (نقش الزليج)", (NoPicture, Fr) => "Aucune (motif zellige)", (NoPicture, _) => "None (zellige pattern)",
+        (DailyPicture, Ar) => "صورة اليوم", (DailyPicture, Fr) => "Image du jour", (DailyPicture, _) => "Picture of the day",
+        (PicLock, Ar) => "استخدام الصورة في شاشة القفل", (PicLock, Fr) => "Utiliser l'image sur l'écran de verrouillage", (PicLock, _) => "Use the picture on the lock screen",
+        (DefaultFont, Ar) => "الافتراضي", (DefaultFont, Fr) => "Par défaut", (DefaultFont, _) => "Default",
         (CardSide, Ar) => "موضع البطاقة", (CardSide, Fr) => "Position de la carte", (CardSide, _) => "Card position",
         (Today2, Ar) => "اليوم", (Today2, Fr) => "aujourd'hui", (Today2, _) => "today",
         (LockScreen, Ar) => "شاشة القفل", (LockScreen, Fr) => "Écran de verrouillage", (LockScreen, _) => "Lock screen",

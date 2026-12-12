@@ -14,6 +14,7 @@ mod i18n;
 mod i18n_extra;
 mod lockscreen;
 mod model;
+mod pictures;
 mod package;
 mod qibla;
 mod schedule;
