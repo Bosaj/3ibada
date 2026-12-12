@@ -76,9 +76,31 @@ impl Ts {
     fn key(&self) -> (u32, i32, Font, Align, bool) { ((self.size * 10.0) as u32, self.weight, self.font, self.align, self.rtl) }
 }
 
+/// Bouazzi Maghribi (SIL Open Font License 1.1, see res/fonts/OFL.txt), compiled into
+/// the exe so Arabic has a real Maghribi script on every PC.
+static MAGHRIBI_TTF: &[u8] = include_bytes!("../res/fonts/BouazziMaghribi-Regular.ttf");
+const MAGHRIBI_FAMILY: &str = "Bouazzi Maghribi";
+
+/// Load the embedded font as a private collection (Windows 10 1703+). None on older
+/// Windows, where Aldhabi (shipped with Windows 8+) stands in.
+fn maghribi_collection(dw: &IDWriteFactory) -> Option<IDWriteFontCollection> {
+    unsafe {
+        let f5: IDWriteFactory5 = dw.cast().ok()?;
+        let loader = f5.CreateInMemoryFontFileLoader().ok()?;
+        f5.RegisterFontFileLoader(&loader).ok()?;
+        let file = loader.CreateInMemoryFontFileReference(dw, MAGHRIBI_TTF.as_ptr() as *const _, MAGHRIBI_TTF.len() as u32, None).ok()?;
+        let builder = f5.CreateFontSetBuilder().ok()?;
+        builder.AddFontFile(&file).ok()?;
+        let set = builder.CreateFontSet().ok()?;
+        let coll = f5.CreateFontCollectionFromFontSet(&set).ok()?;
+        coll.cast().ok()
+    }
+}
+
 pub struct Gfx {
     pub d2d: ID2D1Factory,
     pub dw: IDWriteFactory,
+    maghribi: Option<IDWriteFontCollection>,
     formats: HashMap<(u32, i32, Font, Align, bool), IDWriteTextFormat>,
 }
 
@@ -90,7 +112,8 @@ pub fn with_gfx<R>(f: impl FnOnce(&mut Gfx) -> R) -> R {
         if g.is_none() {
             let d2d: ID2D1Factory = unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None).expect("Direct2D") };
             let dw: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("DirectWrite") };
-            *g = Some(Gfx { d2d, dw, formats: HashMap::new() });
+            let maghribi = maghribi_collection(&dw);
+            *g = Some(Gfx { d2d, dw, maghribi, formats: HashMap::new() });
         }
         f(g.as_mut().unwrap())
     })
@@ -102,13 +125,16 @@ impl Gfx {
         if let Some(f) = self.formats.get(&key) { return f.clone(); }
         // Arabic (right-to-left) text uses Aldhabi, the Maghribi-style face shipped with Windows.
         let maghribi = ts.rtl && ts.font != Font::Display;
-        let family = if maghribi { "Aldhabi" } else {
+        let maghribi = maghribi || matches!(ts.font, Font::Arabic | Font::Callig);
+        let embedded = maghribi && self.maghribi.is_some();
+        let family = if embedded { MAGHRIBI_FAMILY } else if maghribi { "Aldhabi" } else {
             match ts.font { Font::Body => "Segoe UI", Font::Display => "Bahnschrift", Font::Serif => "Sitka Banner", Font::Arabic | Font::Callig => "Aldhabi" }
         };
+        let collection = if embedded { self.maghribi.clone() } else { None };
         let size = if maghribi && ts.font == Font::Body { ts.size * 1.42 } else { ts.size };
         let fmt = unsafe {
             self.dw
-                .CreateTextFormat(&HSTRING::from(family), None, DWRITE_FONT_WEIGHT(ts.weight), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &HSTRING::from("en-us"))
+                .CreateTextFormat(&HSTRING::from(family), collection.as_ref(), DWRITE_FONT_WEIGHT(ts.weight), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &HSTRING::from("en-us"))
                 .expect("text format")
         };
         unsafe {

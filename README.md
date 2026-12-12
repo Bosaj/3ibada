@@ -84,6 +84,10 @@ docs/       original design spec and plan
 
 Not in version 2 yet: a tested Windows 10 run, a Windows 8.1 build, a fully mirrored right-to-left Studio. See the Roadmap page.
 
+## Fonts
+
+Arabic is set in **Bouazzi Maghribi** by Alef Type Foundry ([source](https://github.com/aleftypefoundry/bouazzi-maghribi)), embedded in the exe under the SIL Open Font License 1.1 (`native/res/fonts/OFL.txt`). On Windows older than 10 version 1703, Aldhabi is used instead.
+
 ## License
 
 MIT, Oussama Elhadji (`@Bosaj`)
