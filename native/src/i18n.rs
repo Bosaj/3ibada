@@ -16,6 +16,11 @@ pub enum K {
 }
 
 pub fn t(lang: Lang, k: K) -> &'static str {
+    if let Some(s) = crate::i18n_extra::t(lang, k) { return s; }
+    base(lang, k)
+}
+
+fn base(lang: Lang, k: K) -> &'static str {
     use K::*;
     use Lang::*;
     match (k, lang) {
@@ -128,6 +133,7 @@ pub fn t(lang: Lang, k: K) -> &'static str {
 }
 
 pub fn prayer(lang: Lang, p: Prayer) -> &'static str {
+    if let Some(s) = crate::i18n_extra::prayer(lang, p) { return s; }
     match (lang, p) {
         (Lang::Ar, Prayer::Fajr) => "الفجر", (Lang::Ar, Prayer::Chorouq) => "الشروق", (Lang::Ar, Prayer::Dhuhr) => "الظهر",
         (Lang::Ar, Prayer::Asr) => "العصر", (Lang::Ar, Prayer::Maghrib) => "المغرب", (Lang::Ar, Prayer::Isha) => "العشاء",
@@ -148,7 +154,8 @@ pub fn weekday(lang: Lang, wd: u8) -> &'static str {
     const FR: [&str; 7] = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"];
     const AR: [&str; 7] = ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"];
     let i = (wd % 7) as usize;
-    match lang { Lang::Ar => AR[i], Lang::Fr => FR[i], Lang::En => EN[i] }
+    if let Some(s) = crate::i18n_extra::weekday(lang, i) { return s; }
+    match lang { Lang::Ar => AR[i], Lang::Fr => FR[i], _ => EN[i] }
 }
 
 pub fn month_name(lang: Lang, m: u8) -> &'static str {
@@ -156,16 +163,18 @@ pub fn month_name(lang: Lang, m: u8) -> &'static str {
     const FR: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
     const AR: [&str; 12] = ["يناير", "فبراير", "مارس", "أبريل", "ماي", "يونيو", "يوليوز", "غشت", "شتنبر", "أكتوبر", "نونبر", "دجنبر"];
     let i = (m.clamp(1, 12) - 1) as usize;
-    match lang { Lang::Ar => AR[i], Lang::Fr => FR[i], Lang::En => EN[i] }
+    if let Some(s) = crate::i18n_extra::month(lang, i) { return s; }
+    match lang { Lang::Ar => AR[i], Lang::Fr => FR[i], _ => EN[i] }
 }
 
 /// "in 1 h 12 min" in the user's language.
 pub fn remaining_phrase(lang: Lang, secs: i64) -> String {
     let s = secs.max(0);
     let (h, m) = (s / 3600, (s % 3600) / 60);
+    if let Some(x) = crate::i18n_extra::remaining(lang, h, m) { return x; }
     match lang {
         Lang::Ar => if h > 0 { format!("بعد {h} س {m} د") } else { format!("بعد {m} د") },
         Lang::Fr => if h > 0 { format!("dans {h} h {m} min") } else { format!("dans {m} min") },
-        Lang::En => if h > 0 { format!("in {h} h {m} min") } else { format!("in {m} min") },
+        _ => if h > 0 { format!("in {h} h {m} min") } else { format!("in {m} min") },
     }
 }

@@ -5,8 +5,8 @@
   "asset": "\\.exe$",
   "accent": "#975a16",
   "tagline": {
-    "en": "Prayer times for Windows 11: a taskbar pill, a lock-screen card, a desktop widget and a full studio, with the official Habous times for 190 Moroccan cities and an offline fallback.",
-    "fr": "Horaires de prière pour Windows 11 : une pastille dans la barre des tâches, une carte sur l'écran de verrouillage, un widget de bureau et un studio complet, avec les horaires officiels des Habous pour 190 villes marocaines et un calcul hors ligne."
+    "en": "Prayer times on the Windows taskbar, in a native 0.7 MB app: a taskbar pill, a lock-screen card, a desktop widget and a full studio, with the official Habous times for 190 Moroccan cities, Ramadan and Islamic calendar reminders, and 8 languages.",
+    "fr": "Horaires de prière dans la barre des tâches de Windows, dans une application native de 0,7 Mo : une pastille, une carte sur l'écran de verrouillage, un widget de bureau et un studio complet, avec les horaires officiels des Habous pour 190 villes marocaines, les rappels du Ramadan et du calendrier islamique, et 8 langues."
   },
   "chips": [
     {
@@ -14,12 +14,16 @@
       "fr": "Windows 10 et 11 (64 bits)"
     },
     {
-      "en": "One .exe, no installer",
-      "fr": "Un seul .exe, sans installation"
+      "en": "One 0.7 MB .exe, no installer",
+      "fr": "Un seul .exe de 0,7 Mo, sans installation"
     },
     {
       "en": "190 Moroccan cities",
       "fr": "190 villes marocaines"
+    },
+    {
+      "en": "8 languages",
+      "fr": "8 langues"
     },
     {
       "en": "Works offline",
@@ -90,12 +94,70 @@
   ],
   "notes": [
     {
-      "en": "Nothing to install first: the .exe includes the .NET runtime it needs.",
-      "fr": "Rien à installer avant : le .exe contient le runtime .NET dont il a besoin."
+      "en": "Nothing to install first: it is a native program with no runtime to download.",
+      "fr": "Rien à installer avant : c'est un programme natif, sans runtime à télécharger."
     },
     {
       "en": "Settings and the monthly timetable are kept in your user folder (LocalAppData).",
       "fr": "Les réglages et les horaires du mois sont gardés dans votre dossier utilisateur (LocalAppData)."
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "docs/screenshots/today-en-dark.png",
+      "kind": "hero",
+      "alt": {
+        "en": "3ibada Studio, Today tab",
+        "fr": "3ibada Studio, onglet Aujourd'hui"
+      }
+    },
+    {
+      "src": "docs/screenshots/today-ar-light.png",
+      "kind": "wide",
+      "alt": {
+        "en": "Today in Arabic, Maghribi script",
+        "fr": "Aujourd'hui en arabe, écriture maghribie"
+      }
+    },
+    {
+      "src": "docs/screenshots/month-en-light.png",
+      "kind": "wide",
+      "alt": {
+        "en": "Month with Hijri dates",
+        "fr": "Mois avec dates de l'hégire"
+      }
+    },
+    {
+      "src": "docs/screenshots/qibla-en-dark.png",
+      "kind": "wide",
+      "alt": {
+        "en": "Qibla compass",
+        "fr": "Boussole de la Qibla"
+      }
+    },
+    {
+      "src": "docs/screenshots/flyout.png",
+      "kind": "wide",
+      "alt": {
+        "en": "Taskbar flyout",
+        "fr": "Panneau de la barre des tâches"
+      }
+    },
+    {
+      "src": "docs/screenshots/lockscreen.png",
+      "kind": "wide",
+      "alt": {
+        "en": "Lock screen card",
+        "fr": "Carte de l'écran de verrouillage"
+      }
+    },
+    {
+      "src": "docs/screenshots/settings-en-dark.png",
+      "kind": "wide",
+      "alt": {
+        "en": "Settings",
+        "fr": "Réglages"
+      }
     }
   ]
 }

@@ -32,6 +32,8 @@ pub fn on(h: &Hijri) -> Option<Ev> {
 pub fn name(lang: Lang, e: Ev) -> &'static str {
     use Ev::*;
     use Lang::*;
+    if let Some(s) = crate::i18n_extra::event(lang, e) { return s; }
+    let lang = if matches!(lang, Ar | Fr) { lang } else { En };
     match (e, lang) {
         (NewYear, Ar) => "رأس السنة الهجرية", (NewYear, Fr) => "Nouvel an hégirien", (NewYear, En) => "Islamic New Year",
         (Ashura, Ar) => "عاشوراء", (Ashura, _) => "Ashura",
@@ -44,6 +46,8 @@ pub fn name(lang: Lang, e: Ev) -> &'static str {
         (Arafah, Ar) => "يوم عرفة", (Arafah, Fr) => "Jour d'Arafat", (Arafah, En) => "Day of Arafah",
         (EidAdha, Ar) => "عيد الأضحى", (EidAdha, Fr) => "Aïd al-Adha", (EidAdha, En) => "Eid al-Adha",
         (WhiteDay, Ar) => "الأيام البيض", (WhiteDay, Fr) => "Jours blancs (jeûne)", (WhiteDay, En) => "White Days (fast)",
+        // Only En, Fr and Ar reach this match (see above).
+        (_, _) => name(En, e),
     }
 }
 

@@ -14,8 +14,8 @@ pub fn look(a: &App) -> Look { Look { p: pal(a.dark), lang: a.s.lang, rtl: a.s.l
 
 /// Prayer names are drawn in the body face when Arabic (the display face has no Arabic glyphs).
 pub fn name_ts(size: f32, rtl: bool) -> Ts {
-    // Sitka serif for Latin names, Sakkal Majalla (Naskh, drawn smaller) for Arabic.
-    if rtl { Ts::new(size * 1.3).bold().arabic().rtl(true) } else { Ts::new(size).bold().serif() }
+    // Sitka serif for Latin names; Aldhabi (Maghribi) for Arabic, whose tall strokes need a smaller size.
+    if rtl { Ts::new(size * 1.2).arabic().rtl(true) } else { Ts::new(size).bold().serif() }
 }
 
 // ---- identity: the sky of the day ------------------------------------------------------

@@ -100,10 +100,15 @@ impl Gfx {
     fn format(&mut self, ts: &Ts) -> IDWriteTextFormat {
         let key = ts.key();
         if let Some(f) = self.formats.get(&key) { return f.clone(); }
-        let family = match ts.font { Font::Body => "Segoe UI", Font::Display => "Bahnschrift", Font::Serif => "Sitka Banner", Font::Arabic => "Sakkal Majalla", Font::Callig => "Aldhabi" };
+        // Arabic (right-to-left) text uses Aldhabi, the Maghribi-style face shipped with Windows.
+        let maghribi = ts.rtl && ts.font != Font::Display;
+        let family = if maghribi { "Aldhabi" } else {
+            match ts.font { Font::Body => "Segoe UI", Font::Display => "Bahnschrift", Font::Serif => "Sitka Banner", Font::Arabic | Font::Callig => "Aldhabi" }
+        };
+        let size = if maghribi && ts.font == Font::Body { ts.size * 1.42 } else { ts.size };
         let fmt = unsafe {
             self.dw
-                .CreateTextFormat(&HSTRING::from(family), None, DWRITE_FONT_WEIGHT(ts.weight), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, ts.size, &HSTRING::from("en-us"))
+                .CreateTextFormat(&HSTRING::from(family), None, DWRITE_FONT_WEIGHT(ts.weight), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &HSTRING::from("en-us"))
                 .expect("text format")
         };
         unsafe {

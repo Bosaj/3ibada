@@ -142,7 +142,7 @@ impl Day {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum Lang { En, Fr, Ar }
+pub enum Lang { En, Fr, Ar, Es, De, Nl, Tr, Id }
 
 impl Lang {
     pub fn is_rtl(self) -> bool { self == Lang::Ar }

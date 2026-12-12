@@ -162,7 +162,7 @@ fn today(b: &mut B, a: &App, w: f32, h: f32) {
 
     // Hero, on the sky band.
     c.text_a(&i18n::t(b.lang, K::Next).to_uppercase(), R::new(lx, top, lw, 18.0), Ts::new(11.0).bold().rtl(rtl), BAND_INK, 0.72);
-    c.text(i18n::prayer(b.lang, a.snap.next), R::new(lx, top + 16.0, lw, 80.0), name_ts(58.0, rtl), BAND_INK);
+    c.text(i18n::prayer(b.lang, a.snap.next), R::new(lx, top + 16.0, lw, 80.0), name_ts(if rtl { 44.0 } else { 58.0 }, rtl), BAND_INK);
     c.text(&fmt_hm(a.snap.next_minute, a.s.hour24), R::new(lx, top + 100.0, 170.0, 52.0), Ts::new(44.0).light().display(), SAFFRON);
     c.text(&fmt_remaining(a.snap.remaining, true), R::new(lx + 172.0, top + 110.0, lw - 172.0, 40.0), Ts::new(28.0).display().medium(), BAND_INK);
     c.text_a(&i18n::remaining_phrase(b.lang, a.snap.remaining), R::new(lx, top + 156.0, lw, 20.0), Ts::new(13.0).rtl(rtl), BAND_INK, 0.75);
@@ -466,9 +466,14 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
 
     b.section(x, y, colw, i18n::t(lg, K::Display)); y += 30.0;
     b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Language), &[
-        ("English".into(), Act::Lang(Lang::En), s.lang == Lang::En),
-        ("Français".into(), Act::Lang(Lang::Fr), s.lang == Lang::Fr),
-        ("العربية".into(), Act::Lang(Lang::Ar), s.lang == Lang::Ar),
+        ("EN".into(), Act::Lang(Lang::En), s.lang == Lang::En),
+        ("FR".into(), Act::Lang(Lang::Fr), s.lang == Lang::Fr),
+        ("عربي".into(), Act::Lang(Lang::Ar), s.lang == Lang::Ar),
+        ("ES".into(), Act::Lang(Lang::Es), s.lang == Lang::Es),
+        ("DE".into(), Act::Lang(Lang::De), s.lang == Lang::De),
+        ("NL".into(), Act::Lang(Lang::Nl), s.lang == Lang::Nl),
+        ("TR".into(), Act::Lang(Lang::Tr), s.lang == Lang::Tr),
+        ("ID".into(), Act::Lang(Lang::Id), s.lang == Lang::Id),
     ]); y += rh;
     b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Theme), &[
         (i18n::t(lg, K::ThemeSystem).into(), Act::Theme(Theme::System), s.theme == Theme::System),

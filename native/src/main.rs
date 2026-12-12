@@ -11,6 +11,7 @@ mod events;
 mod habous;
 mod hijri;
 mod i18n;
+mod i18n_extra;
 mod lockscreen;
 mod model;
 mod package;

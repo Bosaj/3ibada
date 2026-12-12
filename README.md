@@ -4,16 +4,30 @@
 
 Next prayer time on your Windows taskbar. One small native program, written in Rust.
 
+![3ibada Studio, Today tab: the sky band follows the current prayer period, with the sun's path and the next prayer](docs/screenshots/today-en-dark.png)
+
 | | |
 |---|---|
 | Size | about 0.6 MB, a single `3ibada.exe` |
 | Idle memory | about 14 MB working set (5.5 MB private) |
 | Idle CPU | 0 ms over 30 s, measured |
 | Data | Ministry of Habous timetable for 190 Moroccan cities, AlAdhan for the world, offline engine as backup |
-| Languages | English, Français, العربية |
+| Languages | English, Français, العربية (Maghribi script), Español, Deutsch, Nederlands, Türkçe, Bahasa Indonesia |
 | Windows | 11 tested. 10 expected. 8.1 possible, see the wiki |
 
-The design is a railway departures board: flat paper or ink, hairline rules, tabular numerals, one saffron marker on the next prayer. No glass, no gradients, no animation.
+The design follows the sky: the top band takes the colour of the current prayer period, with a zellige star pattern and the sun's path across the day. Arabic is set in a Maghribi-style script; one saffron marker shows the next prayer.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Today in Arabic, Maghribi script](docs/screenshots/today-ar-light.png) | ![Month with Hijri dates and events](docs/screenshots/month-en-light.png) |
+| ![Qibla compass](docs/screenshots/qibla-en-dark.png) | ![Settings](docs/screenshots/settings-en-dark.png) |
+| ![Today in Spanish](docs/screenshots/today-es-light.png) | ![Place search in French](docs/screenshots/place-fr-light.png) |
+
+| Taskbar pill | Flyout | Desktop widget | Lock screen card |
+|---|---|---|---|
+| ![Taskbar pill](docs/screenshots/pill.png) | ![Flyout](docs/screenshots/flyout.png) | ![Desktop widget](docs/screenshots/widget.png) | ![Lock screen card](docs/screenshots/lockscreen.png) |
 
 ## What you get
 

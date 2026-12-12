@@ -1,0 +1,214 @@
+//! Español, Deutsch, Nederlands, Türkçe, Bahasa Indonesia. Lookup tables; a missing
+//! key falls back to English in `i18n::t`.
+use crate::events::Ev;
+use crate::i18n::K::{self, *};
+use crate::model::{Lang, Prayer};
+
+type Table = &'static [(K, &'static str)];
+
+static ES: Table = &[
+    (Next, "Próxima oración"), (Remaining, "Queda"), (Today, "Hoy"), (Month, "Mes"), (Qibla, "Qibla"), (Place, "Lugar"),
+    (Settings, "Ajustes"), (OpenStudio, "Abrir 3ibada"), (Quit, "Salir"), (Close, "Cerrar"),
+    (SrcHabous, "Ministerio de Habices · oficial"), (SrcAlAdhan, "AlAdhan · mundial"), (SrcOffline, "Cálculo astronómico sin conexión"),
+    (Syncing, "Sincronizando…"), (Language, "Idioma"), (Theme, "Tema"), (ThemeSystem, "Sistema"), (ThemeLight, "Claro"), (ThemeDark, "Oscuro"),
+    (Hour24, "Reloj de 24 horas"), (Pill, "Barra de tareas"), (PillShift, "Distancia a la bandeja"), (Widget, "Widget de escritorio"),
+    (WidgetLock, "Bloquear posición"), (WidgetOpacity, "Opacidad"), (Autostart, "Iniciar con Windows"), (Sound, "Sonido del adhan"),
+    (SoundMelodic, "Melodía Hijaz"), (SoundChime, "Campanilla"), (SoundCustom, "Archivo propio"), (SoundSilent, "Silencio"),
+    (Test, "Probar"), (Choose, "Elegir archivo"), (Reminder, "Aviso antes de la oración (min)"), (Alerts, "Aviso por oración"),
+    (SearchHint, "Busca entre 190 ciudades marroquíes"), (SearchOnline, "Buscar en el mundo"), (Method, "Método de cálculo"),
+    (AsrSchool, "Escuela para el Asr"), (AsrStandard, "Estándar"), (AsrHanafi, "Hanafí"), (Offsets, "Ajuste en minutos"),
+    (Export, "Exportar CSV"), (Bearing, "Rumbo"), (Distance, "Distancia"), (Exported, "Guardado en"), (NoResults, "Sin resultados"),
+    (Official, "Ciudades oficiales"), (Worldwide, "En el mundo"), (Hide, "Ocultar"), (TimeFor, "Es la hora de"), (In, "en"),
+    (MinShort, "min"), (Off, "No"), (On, "Sí"), (Display, "Pantalla"), (Startup, "Inicio"), (Notifications, "Avisos"),
+    (Location, "Ubicación"), (Eco, "Modo de bajo consumo activo"), (Previous, "Anterior"), (NextMonth, "Siguiente"), (Sunrise, "Salida del sol"),
+    (FileNone, "Ningún archivo"), (SearchPlaceholder, "Buscar una ciudad…"), (LockScreen, "Pantalla de bloqueo"),
+    (LockSync, "Actualizar la tarjeta en cada oración"), (LockApply, "Aplicar ahora"), (LockRestore, "Restaurar original"),
+    (LockRight, "Derecha"), (LockLeft, "Izquierda"), (LockNote, "La tarjeta va a media altura, a un lado, sin tapar el widget de Windows 11 ni los iconos de estado."),
+    (LockDone, "Pantalla de bloqueo actualizada"), (LockFailed, "No se pudo cambiar la pantalla de bloqueo"), (LockRestored, "Imagen original restaurada"),
+    (Imsak, "Imsak"), (Iftar, "Iftar"), (Suhoor, "Suhur"), (Ramadan, "Ramadán"), (RamadanDay, "día"), (Jumua, "Yumu'a"),
+    (JumuaSub, "en 45 min · hora de prepararse"), (Kahf, "Sura al-Kahf"), (KahfSub, "Sunna del viernes"),
+    (MorningAdhkar, "Adhkar de la mañana"), (EveningAdhkar, "Adhkar de la tarde"), (AdhkarSub, "Unos minutos de recuerdo"),
+    (Tomorrow, "Mañana"), (NextEvent, "Próximo evento"), (Days, "días"), (Reminders, "Recordatorios"),
+    (RamadanMode, "Modo Ramadán (suhur, imsak, iftar)"), (ImsakMin, "Imsak antes del Fajr (min)"), (SuhoorMin, "Aviso de suhur antes del Fajr (min)"),
+    (FridayRem, "Viernes: al-Kahf y Yumu'a"), (AdhkarRem, "Adhkar de mañana y tarde"), (EventRem, "Avisarme la víspera de los eventos"),
+    (Hotkey, "Win+Alt+P abre el panel"), (Hijri, "Hégira"), (Event, "Evento"), (Today2, "hoy"), (CardSide, "Posición de la tarjeta"),
+];
+
+static DE: Table = &[
+    (Next, "Nächstes Gebet"), (Remaining, "Verbleibend"), (Today, "Heute"), (Month, "Monat"), (Qibla, "Qibla"), (Place, "Ort"),
+    (Settings, "Einstellungen"), (OpenStudio, "3ibada öffnen"), (Quit, "Beenden"), (Close, "Schließen"),
+    (SrcHabous, "Habous-Ministerium · offiziell"), (SrcAlAdhan, "AlAdhan · weltweit"), (SrcOffline, "Astronomische Berechnung offline"),
+    (Syncing, "Synchronisiere…"), (Language, "Sprache"), (Theme, "Design"), (ThemeSystem, "System"), (ThemeLight, "Hell"), (ThemeDark, "Dunkel"),
+    (Hour24, "24-Stunden-Uhr"), (Pill, "Taskleiste"), (PillShift, "Abstand zum Infobereich"), (Widget, "Desktop-Widget"),
+    (WidgetLock, "Position sperren"), (WidgetOpacity, "Deckkraft"), (Autostart, "Mit Windows starten"), (Sound, "Adhan-Ton"),
+    (SoundMelodic, "Hijaz-Melodie"), (SoundChime, "Glockenton"), (SoundCustom, "Eigene Datei"), (SoundSilent, "Stumm"),
+    (Test, "Testen"), (Choose, "Datei wählen"), (Reminder, "Erinnerung vor dem Gebet (Min.)"), (Alerts, "Hinweis pro Gebet"),
+    (SearchHint, "190 marokkanische Städte durchsuchen"), (SearchOnline, "Weltweit suchen"), (Method, "Berechnungsmethode"),
+    (AsrSchool, "Rechtsschule für Asr"), (AsrStandard, "Standard"), (AsrHanafi, "Hanafi"), (Offsets, "Minutenkorrektur"),
+    (Export, "CSV exportieren"), (Bearing, "Richtung"), (Distance, "Entfernung"), (Exported, "Gespeichert unter"), (NoResults, "Keine Treffer"),
+    (Official, "Offizielle Städte"), (Worldwide, "Weltweit"), (Hide, "Ausblenden"), (TimeFor, "Es ist Zeit für"), (In, "in"),
+    (MinShort, "Min."), (Off, "Aus"), (On, "Ein"), (Display, "Anzeige"), (Startup, "Start"), (Notifications, "Hinweise"),
+    (Location, "Standort"), (Eco, "Energiesparmodus aktiv"), (Previous, "Zurück"), (NextMonth, "Weiter"), (Sunrise, "Sonnenaufgang"),
+    (FileNone, "Keine Datei gewählt"), (SearchPlaceholder, "Stadt suchen…"), (LockScreen, "Sperrbildschirm"),
+    (LockSync, "Karte bei jedem Gebet aktualisieren"), (LockApply, "Jetzt anwenden"), (LockRestore, "Original wiederherstellen"),
+    (LockRight, "Rechts"), (LockLeft, "Links"), (LockNote, "Die Karte sitzt seitlich in der Mitte und verdeckt weder das Windows-11-Widget noch die Statussymbole."),
+    (LockDone, "Sperrbildschirm aktualisiert"), (LockFailed, "Sperrbildschirm konnte nicht geändert werden"), (LockRestored, "Originalbild wiederhergestellt"),
+    (Imsak, "Imsak"), (Iftar, "Iftar"), (Suhoor, "Suhur"), (Ramadan, "Ramadan"), (RamadanDay, "Tag"), (Jumua, "Freitagsgebet"),
+    (JumuaSub, "in 45 Min. · Zeit, sich vorzubereiten"), (Kahf, "Sure al-Kahf"), (KahfSub, "Sunna am Freitag"),
+    (MorningAdhkar, "Morgen-Adhkar"), (EveningAdhkar, "Abend-Adhkar"), (AdhkarSub, "Ein paar Minuten Gedenken"),
+    (Tomorrow, "Morgen"), (NextEvent, "Nächstes Ereignis"), (Days, "Tagen"), (Reminders, "Erinnerungen"),
+    (RamadanMode, "Ramadan-Modus (Suhur, Imsak, Iftar)"), (ImsakMin, "Imsak vor Fajr (Min.)"), (SuhoorMin, "Suhur-Erinnerung vor Fajr (Min.)"),
+    (FridayRem, "Freitag: al-Kahf und Freitagsgebet"), (AdhkarRem, "Morgen- und Abend-Adhkar"), (EventRem, "Am Vorabend an Ereignisse erinnern"),
+    (Hotkey, "Win+Alt+P öffnet das Panel"), (Hijri, "Hidschri"), (Event, "Ereignis"), (Today2, "heute"), (CardSide, "Position der Karte"),
+];
+
+static NL: Table = &[
+    (Next, "Volgend gebed"), (Remaining, "Resterend"), (Today, "Vandaag"), (Month, "Maand"), (Qibla, "Qibla"), (Place, "Plaats"),
+    (Settings, "Instellingen"), (OpenStudio, "3ibada openen"), (Quit, "Afsluiten"), (Close, "Sluiten"),
+    (SrcHabous, "Ministerie van Habous · officieel"), (SrcAlAdhan, "AlAdhan · wereldwijd"), (SrcOffline, "Astronomische berekening offline"),
+    (Syncing, "Synchroniseren…"), (Language, "Taal"), (Theme, "Thema"), (ThemeSystem, "Systeem"), (ThemeLight, "Licht"), (ThemeDark, "Donker"),
+    (Hour24, "24-uursklok"), (Pill, "Taakbalk"), (PillShift, "Afstand tot het systeemvak"), (Widget, "Bureaubladwidget"),
+    (WidgetLock, "Positie vergrendelen"), (WidgetOpacity, "Dekking"), (Autostart, "Starten met Windows"), (Sound, "Adhan-geluid"),
+    (SoundMelodic, "Hijaz-melodie"), (SoundChime, "Klokje"), (SoundCustom, "Eigen bestand"), (SoundSilent, "Stil"),
+    (Test, "Testen"), (Choose, "Bestand kiezen"), (Reminder, "Herinnering voor het gebed (min)"), (Alerts, "Melding per gebed"),
+    (SearchHint, "Zoek in 190 Marokkaanse steden"), (SearchOnline, "Wereldwijd zoeken"), (Method, "Berekeningsmethode"),
+    (AsrSchool, "School voor Asr"), (AsrStandard, "Standaard"), (AsrHanafi, "Hanafi"), (Offsets, "Minuten bijstellen"),
+    (Export, "CSV exporteren"), (Bearing, "Richting"), (Distance, "Afstand"), (Exported, "Opgeslagen in"), (NoResults, "Geen resultaten"),
+    (Official, "Officiële steden"), (Worldwide, "Wereldwijd"), (Hide, "Verbergen"), (TimeFor, "Het is tijd voor"), (In, "over"),
+    (MinShort, "min"), (Off, "Uit"), (On, "Aan"), (Display, "Weergave"), (Startup, "Opstarten"), (Notifications, "Meldingen"),
+    (Location, "Locatie"), (Eco, "Energiebesparing actief"), (Previous, "Vorige"), (NextMonth, "Volgende"), (Sunrise, "Zonsopgang"),
+    (FileNone, "Geen bestand gekozen"), (SearchPlaceholder, "Zoek een stad…"), (LockScreen, "Vergrendelscherm"),
+    (LockSync, "Kaart bij elk gebed bijwerken"), (LockApply, "Nu toepassen"), (LockRestore, "Origineel terugzetten"),
+    (LockRight, "Rechts"), (LockLeft, "Links"), (LockNote, "De kaart staat halverwege aan de zijkant en bedekt de Windows 11-widget en statuspictogrammen niet."),
+    (LockDone, "Vergrendelscherm bijgewerkt"), (LockFailed, "Vergrendelscherm kon niet worden gewijzigd"), (LockRestored, "Originele afbeelding teruggezet"),
+    (Imsak, "Imsak"), (Iftar, "Iftar"), (Suhoor, "Suhoor"), (Ramadan, "Ramadan"), (RamadanDay, "dag"), (Jumua, "Vrijdaggebed"),
+    (JumuaSub, "over 45 min · tijd om je klaar te maken"), (Kahf, "Soera al-Kahf"), (KahfSub, "Soenna van vrijdag"),
+    (MorningAdhkar, "Ochtend-adhkar"), (EveningAdhkar, "Avond-adhkar"), (AdhkarSub, "Een paar minuten gedenken"),
+    (Tomorrow, "Morgen"), (NextEvent, "Volgende gebeurtenis"), (Days, "dagen"), (Reminders, "Herinneringen"),
+    (RamadanMode, "Ramadanmodus (suhoor, imsak, iftar)"), (ImsakMin, "Imsak voor Fajr (min)"), (SuhoorMin, "Suhoor-herinnering voor Fajr (min)"),
+    (FridayRem, "Vrijdag: al-Kahf en vrijdaggebed"), (AdhkarRem, "Ochtend- en avond-adhkar"), (EventRem, "Herinner me de avond ervoor"),
+    (Hotkey, "Win+Alt+P opent het paneel"), (Hijri, "Hidjri"), (Event, "Gebeurtenis"), (Today2, "vandaag"), (CardSide, "Positie van de kaart"),
+];
+
+static TR: Table = &[
+    (Next, "Sıradaki namaz"), (Remaining, "Kalan"), (Today, "Bugün"), (Month, "Ay"), (Qibla, "Kıble"), (Place, "Konum"),
+    (Settings, "Ayarlar"), (OpenStudio, "3ibada'yı aç"), (Quit, "Çık"), (Close, "Kapat"),
+    (SrcHabous, "Habous Bakanlığı · resmî"), (SrcAlAdhan, "AlAdhan · dünya geneli"), (SrcOffline, "Çevrimdışı astronomik hesap"),
+    (Syncing, "Eşitleniyor…"), (Language, "Dil"), (Theme, "Tema"), (ThemeSystem, "Sistem"), (ThemeLight, "Açık"), (ThemeDark, "Koyu"),
+    (Hour24, "24 saat biçimi"), (Pill, "Görev çubuğu"), (PillShift, "Bildirim alanına uzaklık"), (Widget, "Masaüstü bileşeni"),
+    (WidgetLock, "Konumu kilitle"), (WidgetOpacity, "Opaklık"), (Autostart, "Windows ile başlat"), (Sound, "Ezan sesi"),
+    (SoundMelodic, "Hicaz ezgisi"), (SoundChime, "Zil"), (SoundCustom, "Özel dosya"), (SoundSilent, "Sessiz"),
+    (Test, "Dene"), (Choose, "Dosya seç"), (Reminder, "Namazdan önce hatırlatma (dk)"), (Alerts, "Namaz başına uyarı"),
+    (SearchHint, "190 Fas şehrinde ara"), (SearchOnline, "Dünya genelinde ara"), (Method, "Hesaplama yöntemi"),
+    (AsrSchool, "İkindi mezhebi"), (AsrStandard, "Standart"), (AsrHanafi, "Hanefi"), (Offsets, "Dakika düzeltmesi"),
+    (Export, "CSV dışa aktar"), (Bearing, "Yön"), (Distance, "Mesafe"), (Exported, "Kaydedildi:"), (NoResults, "Sonuç yok"),
+    (Official, "Resmî şehirler"), (Worldwide, "Dünya geneli"), (Hide, "Gizle"), (TimeFor, "Vakit girdi:"), (In, ""),
+    (MinShort, "dk"), (Off, "Kapalı"), (On, "Açık"), (Display, "Görünüm"), (Startup, "Başlangıç"), (Notifications, "Bildirimler"),
+    (Location, "Konum"), (Eco, "Düşük güç modu açık"), (Previous, "Önceki"), (NextMonth, "Sonraki"), (Sunrise, "Güneş doğuşu"),
+    (FileNone, "Dosya seçilmedi"), (SearchPlaceholder, "Şehir ara…"), (LockScreen, "Kilit ekranı"),
+    (LockSync, "Kartı her namazda güncelle"), (LockApply, "Şimdi uygula"), (LockRestore, "Orijinali geri yükle"),
+    (LockRight, "Sağ"), (LockLeft, "Sol"), (LockNote, "Kart ekranın ortasında, yan tarafta durur; Windows 11 bileşenini ve durum simgelerini kapatmaz."),
+    (LockDone, "Kilit ekranı güncellendi"), (LockFailed, "Kilit ekranı değiştirilemedi"), (LockRestored, "Orijinal resim geri yüklendi"),
+    (Imsak, "İmsak"), (Iftar, "İftar"), (Suhoor, "Sahur"), (Ramadan, "Ramazan"), (RamadanDay, "gün"), (Jumua, "Cuma namazı"),
+    (JumuaSub, "45 dk sonra · hazırlanma vakti"), (Kahf, "Kehf Suresi"), (KahfSub, "Cuma sünneti"),
+    (MorningAdhkar, "Sabah zikirleri"), (EveningAdhkar, "Akşam zikirleri"), (AdhkarSub, "Birkaç dakikalık zikir"),
+    (Tomorrow, "Yarın"), (NextEvent, "Sıradaki gün"), (Days, "gün sonra"), (Reminders, "Hatırlatmalar"),
+    (RamadanMode, "Ramazan modu (sahur, imsak, iftar)"), (ImsakMin, "Sabahtan önce imsak (dk)"), (SuhoorMin, "Sabahtan önce sahur hatırlatması (dk)"),
+    (FridayRem, "Cuma: Kehf ve Cuma namazı"), (AdhkarRem, "Sabah ve akşam zikirleri"), (EventRem, "Önemli günleri arifesinde hatırlat"),
+    (Hotkey, "Win+Alt+P paneli açar"), (Hijri, "Hicri"), (Event, "Önemli gün"), (Today2, "bugün"), (CardSide, "Kartın konumu"),
+];
+
+static ID: Table = &[
+    (Next, "Salat berikutnya"), (Remaining, "Tersisa"), (Today, "Hari ini"), (Month, "Bulan"), (Qibla, "Kiblat"), (Place, "Lokasi"),
+    (Settings, "Pengaturan"), (OpenStudio, "Buka 3ibada"), (Quit, "Keluar"), (Close, "Tutup"),
+    (SrcHabous, "Kementerian Habous · resmi"), (SrcAlAdhan, "AlAdhan · seluruh dunia"), (SrcOffline, "Perhitungan astronomis luring"),
+    (Syncing, "Menyinkronkan…"), (Language, "Bahasa"), (Theme, "Tema"), (ThemeSystem, "Sistem"), (ThemeLight, "Terang"), (ThemeDark, "Gelap"),
+    (Hour24, "Format 24 jam"), (Pill, "Bilah tugas"), (PillShift, "Jarak dari area notifikasi"), (Widget, "Widget desktop"),
+    (WidgetLock, "Kunci posisi"), (WidgetOpacity, "Opasitas"), (Autostart, "Mulai bersama Windows"), (Sound, "Suara azan"),
+    (SoundMelodic, "Melodi Hijaz"), (SoundChime, "Lonceng"), (SoundCustom, "Berkas sendiri"), (SoundSilent, "Senyap"),
+    (Test, "Coba"), (Choose, "Pilih berkas"), (Reminder, "Pengingat sebelum salat (menit)"), (Alerts, "Peringatan per salat"),
+    (SearchHint, "Cari di 190 kota Maroko"), (SearchOnline, "Cari di seluruh dunia"), (Method, "Metode perhitungan"),
+    (AsrSchool, "Mazhab Asar"), (AsrStandard, "Standar"), (AsrHanafi, "Hanafi"), (Offsets, "Penyesuaian menit"),
+    (Export, "Ekspor CSV"), (Bearing, "Arah"), (Distance, "Jarak"), (Exported, "Disimpan di"), (NoResults, "Tidak ada hasil"),
+    (Official, "Kota resmi"), (Worldwide, "Seluruh dunia"), (Hide, "Sembunyikan"), (TimeFor, "Waktunya"), (In, "dalam"),
+    (MinShort, "mnt"), (Off, "Mati"), (On, "Nyala"), (Display, "Tampilan"), (Startup, "Mulai"), (Notifications, "Notifikasi"),
+    (Location, "Lokasi"), (Eco, "Mode hemat daya aktif"), (Previous, "Sebelumnya"), (NextMonth, "Berikutnya"), (Sunrise, "Matahari terbit"),
+    (FileNone, "Belum ada berkas"), (SearchPlaceholder, "Cari kota…"), (LockScreen, "Layar kunci"),
+    (LockSync, "Perbarui kartu setiap waktu salat"), (LockApply, "Terapkan sekarang"), (LockRestore, "Pulihkan gambar asli"),
+    (LockRight, "Kanan"), (LockLeft, "Kiri"), (LockNote, "Kartu berada di tengah, di samping layar, sehingga tidak menutupi widget Windows 11 atau ikon status."),
+    (LockDone, "Layar kunci diperbarui"), (LockFailed, "Gagal mengubah layar kunci"), (LockRestored, "Gambar asli dipulihkan"),
+    (Imsak, "Imsak"), (Iftar, "Berbuka"), (Suhoor, "Sahur"), (Ramadan, "Ramadan"), (RamadanDay, "hari ke-"), (Jumua, "Salat Jumat"),
+    (JumuaSub, "dalam 45 menit · waktunya bersiap"), (Kahf, "Surah al-Kahfi"), (KahfSub, "Sunah hari Jumat"),
+    (MorningAdhkar, "Zikir pagi"), (EveningAdhkar, "Zikir petang"), (AdhkarSub, "Beberapa menit berzikir"),
+    (Tomorrow, "Besok"), (NextEvent, "Hari besar berikutnya"), (Days, "hari"), (Reminders, "Pengingat"),
+    (RamadanMode, "Mode Ramadan (sahur, imsak, berbuka)"), (ImsakMin, "Imsak sebelum Subuh (menit)"), (SuhoorMin, "Pengingat sahur sebelum Subuh (menit)"),
+    (FridayRem, "Jumat: al-Kahfi dan salat Jumat"), (AdhkarRem, "Zikir pagi dan petang"), (EventRem, "Ingatkan pada malam hari besar"),
+    (Hotkey, "Win+Alt+P membuka panel"), (Hijri, "Hijriah"), (Event, "Hari besar"), (Today2, "hari ini"), (CardSide, "Posisi kartu"),
+];
+
+fn table(lang: Lang) -> Option<Table> {
+    match lang { Lang::Es => Some(ES), Lang::De => Some(DE), Lang::Nl => Some(NL), Lang::Tr => Some(TR), Lang::Id => Some(ID), _ => None }
+}
+
+pub fn t(lang: Lang, k: K) -> Option<&'static str> {
+    table(lang)?.iter().find(|(key, _)| *key == k).map(|(_, s)| *s)
+}
+
+pub fn prayer(lang: Lang, p: Prayer) -> Option<&'static str> {
+    let names: [&str; 6] = match lang {
+        Lang::Tr => ["Sabah", "Güneş", "Öğle", "İkindi", "Akşam", "Yatsı"],
+        Lang::Id => ["Subuh", "Terbit", "Zuhur", "Asar", "Magrib", "Isya"],
+        Lang::Es | Lang::De | Lang::Nl => ["Fajr", "Shuruq", "Dhuhr", "Asr", "Maghrib", "Isha"],
+        _ => return None,
+    };
+    Some(names[p.idx()])
+}
+
+pub fn weekday(lang: Lang, i: usize) -> Option<&'static str> {
+    let d: [&str; 7] = match lang {
+        Lang::Es => ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"],
+        Lang::De => ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+        Lang::Nl => ["ma", "di", "wo", "do", "vr", "za", "zo"],
+        Lang::Tr => ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"],
+        Lang::Id => ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"],
+        _ => return None,
+    };
+    Some(d[i])
+}
+
+pub fn month(lang: Lang, i: usize) -> Option<&'static str> {
+    let m: [&str; 12] = match lang {
+        Lang::Es => ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
+        Lang::De => ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
+        Lang::Nl => ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"],
+        Lang::Tr => ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"],
+        Lang::Id => ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"],
+        _ => return None,
+    };
+    Some(m[i])
+}
+
+pub fn remaining(lang: Lang, h: i64, m: i64) -> Option<String> {
+    Some(match lang {
+        Lang::Es => if h > 0 { format!("en {h} h {m} min") } else { format!("en {m} min") },
+        Lang::De => if h > 0 { format!("in {h} Std. {m} Min.") } else { format!("in {m} Min.") },
+        Lang::Nl => if h > 0 { format!("over {h} u {m} min") } else { format!("over {m} min") },
+        Lang::Tr => if h > 0 { format!("{h} sa {m} dk sonra") } else { format!("{m} dk sonra") },
+        Lang::Id => if h > 0 { format!("{h} jam {m} menit lagi") } else { format!("{m} menit lagi") },
+        _ => return None,
+    })
+}
+
+pub fn event(lang: Lang, e: Ev) -> Option<&'static str> {
+    use Ev::*;
+    let i = match e { NewYear => 0, Ashura => 1, Mawlid => 2, IsraMiraj => 3, MidShaban => 4, RamadanStart => 5, LaylatQadr => 6, EidFitr => 7, Arafah => 8, EidAdha => 9, WhiteDay => 10 };
+    let n: [&str; 11] = match lang {
+        Lang::Es => ["Año Nuevo islámico", "Ashura", "Mawlid", "Isra y Miraj", "Mitad de Shaabán", "Inicio del Ramadán", "Laylat al-Qadr (27)", "Eid al-Fitr", "Día de Arafat", "Eid al-Adha", "Días blancos (ayuno)"],
+        Lang::De => ["Islamisches Neujahr", "Aschura", "Mawlid", "Isra und Miraj", "Mitte Schaban", "Beginn des Ramadan", "Laylat al-Qadr (27.)", "Fastenbrechenfest", "Tag von Arafat", "Opferfest", "Weiße Tage (Fasten)"],
+        Lang::Nl => ["Islamitisch Nieuwjaar", "Ashura", "Mawlid", "Isra en Miraj", "Halverwege Sha'ban", "Begin van de Ramadan", "Laylat al-Qadr (27)", "Suikerfeest", "Dag van Arafat", "Offerfeest", "Witte dagen (vasten)"],
+        Lang::Tr => ["Hicri Yılbaşı", "Aşure", "Mevlid Kandili", "Miraç Kandili", "Berat Kandili", "Ramazan'ın ilk günü", "Kadir Gecesi (27)", "Ramazan Bayramı", "Arefe (Arafat)", "Kurban Bayramı", "Eyyam-ı Biyz (oruç)"],
+        Lang::Id => ["Tahun Baru Islam", "Asyura", "Maulid Nabi", "Isra Mikraj", "Nisfu Syakban", "Awal Ramadan", "Lailatul Qadar (27)", "Idulfitri", "Hari Arafah", "Iduladha", "Ayyamul Bidh (puasa)"],
+        _ => return None,
+    };
+    Some(n[i])
+}
