@@ -48,7 +48,7 @@ impl<'a, 'b> B<'a, 'b> {
 
     fn button_auto(&mut self, x_right: f32, y: f32, label: &str, act: Act, primary: bool) -> f32 {
         let w = measure(label, Ts::new(13.0).medium()) + 28.0;
-        self.button(R::new(x_right - w, y, w, 30.0), label, act, primary);
+        self.button(R::new(x_right - w, y - 2.0, w, 34.0), label, act, primary);
         x_right - w - 8.0
     }
 
@@ -70,7 +70,7 @@ impl<'a, 'b> B<'a, 'b> {
         let total: f32 = widths.iter().sum();
         let mut x = row.right() - total - 8.0;
         for ((s, act, sel), w) in items.iter().zip(widths) {
-            let r = R::new(x, row.y + (row.h - 30.0) / 2.0, w, 30.0);
+            let r = R::new(x, row.y + (row.h - 34.0) / 2.0, w, 34.0);
             let hot = self.hit(r, *act);
             self.c.fill(r, if *sel { self.p.accent } else if hot { self.p.field } else { self.p.panel });
             self.c.stroke(r, if *sel { self.p.accent } else { self.p.rule }, 1.0);
@@ -81,10 +81,11 @@ impl<'a, 'b> B<'a, 'b> {
 
     fn stepper(&mut self, row: R, label: &str, value: &str, minus: Act, plus: Act) {
         self.txt(label, R::new(row.x + 8.0, row.y, row.w * 0.6, row.h), Ts::new(14.0), self.p.ink);
-        let y = row.y + (row.h - 28.0) / 2.0;
-        let plus_r = R::new(row.right() - 36.0, y, 28.0, 28.0);
-        let val_r = R::new(plus_r.x - 64.0, y, 64.0, 28.0);
-        let minus_r = R::new(val_r.x - 28.0, y, 28.0, 28.0);
+        // 36 dip squares: comfortable hit targets without crowding the row.
+        let y = row.y + (row.h - 36.0) / 2.0;
+        let plus_r = R::new(row.right() - 44.0, y, 36.0, 36.0);
+        let val_r = R::new(plus_r.x - 60.0, y, 60.0, 36.0);
+        let minus_r = R::new(val_r.x - 36.0, y, 36.0, 36.0);
         for (r, sym, act) in [(minus_r, "−", minus), (plus_r, "+", plus)] {
             let hot = self.hit(r, act);
             self.c.fill(r, if hot { self.p.field } else { self.p.panel });
@@ -165,6 +166,35 @@ fn today(b: &mut B, a: &App, w: f32, h: f32) {
     b.txt(since.trim(), R::new(32.0, bar.y + 10.0, col_w / 2.0, 20.0), Ts::new(11.5), b.p.muted);
     b.txt(name, R::new(32.0 + col_w / 2.0, bar.y + 10.0, col_w / 2.0, 20.0), Ts::new(11.5).right(), b.p.muted);
 
+    // Upcoming: Ramadan strip, then the next event of the Hijri calendar.
+    let mut uy = bar.y + 46.0;
+    c.hline(32.0, 32.0 + col_w, uy, b.p.rule);
+    uy += 14.0;
+    let ramadan = if a.s.ramadan_mode { crate::events::ramadan_day(&a.today) } else { None };
+    if let Some(rd) = ramadan {
+        b.txt(&format!("{} · {} {}", i18n::t(b.lang, K::Ramadan).to_uppercase(), i18n::t(b.lang, K::RamadanDay), rd), R::new(32.0, uy, col_w, 18.0), al(Ts::new(11.0).bold()), b.p.now);
+        uy += 22.0;
+        let half = col_w / 2.0;
+        let ims = crate::events::imsak(&a.today, &a.s);
+        let ift = a.today.time(Prayer::Maghrib);
+        b.txt(i18n::t(b.lang, K::Imsak), R::new(32.0, uy, half, 18.0), Ts::new(12.0), b.p.muted);
+        b.txt(i18n::t(b.lang, K::Iftar), R::new(32.0 + half, uy, half, 18.0), Ts::new(12.0), b.p.muted);
+        c.text(&fmt_hm(ims, a.s.hour24), R::new(32.0, uy + 18.0, half, 34.0), Ts::new(26.0).display().medium(), b.p.ink);
+        c.text(&fmt_hm(ift, a.s.hour24), R::new(32.0 + half, uy + 18.0, half, 34.0), Ts::new(26.0).display().medium(), b.p.accent);
+        uy += 64.0;
+    }
+    if let Some((e, n)) = crate::events::next_event(&a.today) {
+        b.txt(&i18n::t(b.lang, K::NextEvent).to_uppercase(), R::new(32.0, uy, col_w, 18.0), al(Ts::new(11.0).bold()), b.p.muted);
+        uy += 20.0;
+        let when = match n {
+            0 => i18n::t(b.lang, K::Today2).to_string(),
+            1 => i18n::t(b.lang, K::Tomorrow).to_string(),
+            _ => format!("{} {} {}", i18n::t(b.lang, K::In), n, i18n::t(b.lang, K::Days)),
+        };
+        b.txt(crate::events::name(b.lang, e), R::new(32.0, uy, col_w * 0.64, 30.0), Ts::new(18.0).bold(), b.p.ink);
+        b.txt(&when, R::new(32.0 + col_w * 0.64, uy, col_w * 0.36, 30.0), Ts::new(13.0).medium().right(), b.p.accent);
+    }
+
     let src = if a.fetching { i18n::t(b.lang, K::Syncing).to_string() } else { i18n::source(b.lang, a.today.source).to_string() };
     b.txt(&src, R::new(32.0, h - 52.0, col_w, 22.0), Ts::new(12.0), b.p.muted);
     b.txt(&i18n::t(b.lang, K::Eco), R::new(32.0, h - 32.0, col_w, 20.0), Ts::new(11.0), b.p.muted);
@@ -196,12 +226,14 @@ fn month(b: &mut B, a: &mut App, w: f32, h: f32) {
     let table_x = 32.0;
     let table_w = w - 64.0;
     let head_y = top + 66.0;
-    let date_w = 150.0;
-    let col_w = (table_w - date_w) / 6.0;
+    let date_w = 110.0;
+    let hij_w = 180.0;
+    let col_w = (table_w - date_w - hij_w) / 6.0;
     let c = b.c;
     c.hline(table_x, table_x + table_w, head_y + 0.5, b.p.ink);
+    b.txt(i18n::t(b.lang, K::Hijri), R::new(table_x + date_w + 12.0, head_y, hij_w, 28.0), Ts::new(12.0).bold(), b.p.muted);
     for (i, p) in Prayer::ALL.iter().enumerate() {
-        b.txt(i18n::prayer(b.lang, *p), R::new(table_x + date_w + i as f32 * col_w, head_y, col_w, 28.0), Ts::new(12.0).bold().right(), b.p.muted);
+        b.txt(i18n::prayer(b.lang, *p), R::new(table_x + date_w + hij_w + i as f32 * col_w, head_y, col_w, 28.0), Ts::new(12.0).bold().right(), b.p.muted);
     }
     let body = R::new(0.0, head_y + 30.0, w, h - head_y - 30.0);
     let days = a.store.month(&a.s.location, y, m, a.pc_offset);
@@ -220,9 +252,17 @@ fn month(b: &mut B, a: &mut App, w: f32, h: f32) {
         let label = format!("{} {}", i18n::weekday(b.lang, d.date.weekday()), d.date.d);
         let weekend = d.date.weekday() == 4; // Friday
         b.txt(&label, R::new(table_x + 12.0, ry, date_w, row_h), Ts::new(13.0).medium(), if weekend { b.p.accent } else { b.p.ink });
+        let hx = table_x + date_w;
+        match crate::events::on(&d.hijri) {
+            Some(e) => {
+                c.fill(R::new(hx, ry + row_h / 2.0 - 3.0, 6.0, 6.0), b.p.now);
+                b.txt(crate::events::name(b.lang, e), R::new(hx + 12.0, ry, hij_w - 12.0, row_h), Ts::new(12.0).medium(), b.p.ink);
+            }
+            None => b.txt(&format!("{} {}", d.hijri.day, d.hijri.month_name(b.lang)), R::new(hx + 12.0, ry, hij_w - 12.0, row_h), Ts::new(12.0), b.p.muted),
+        }
         for (i, p) in Prayer::ALL.iter().enumerate() {
             let col = if *p == Prayer::Chorouq { b.p.muted } else { b.p.ink };
-            c.text(&fmt_hm(d.time(*p), a.s.hour24), R::new(table_x + date_w + i as f32 * col_w, ry, col_w, row_h), Ts::new(14.0).display().right(), col);
+            c.text(&fmt_hm(d.time(*p), a.s.hour24), R::new(table_x + date_w + hij_w + i as f32 * col_w, ry, col_w, row_h), Ts::new(14.0).display().right(), col);
         }
     }
     c.unclip();
@@ -450,9 +490,20 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
     }
     y += 70.0 + 18.0;
 
+    b.section(x, y, colw, i18n::t(lg, K::Reminders)); y += 30.0;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::RamadanMode), s.ramadan_mode, Act::Ramadan); y += rh;
+    if s.ramadan_mode {
+        b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::ImsakMin), &format!("{}", s.imsak_min), Act::ImsakMin(-5), Act::ImsakMin(5)); y += rh;
+        b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::SuhoorMin), &format!("{}", s.suhoor_min), Act::SuhoorMin(-15), Act::SuhoorMin(15)); y += rh;
+    }
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::FridayRem), s.friday_reminders, Act::Friday); y += rh;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::AdhkarRem), s.adhkar_reminders, Act::Adhkar); y += rh;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::EventRem), s.event_reminders, Act::Events); y += rh;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Hotkey), s.hotkey, Act::Hotkey); y += rh + 18.0;
+
     b.section(x, y, colw, i18n::t(lg, K::LockScreen)); y += 30.0;
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::LockSync), s.lock_enabled, Act::LockToggle); y += rh;
-    b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Place), &[
+    b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::CardSide), &[
         (i18n::t(lg, K::LockRight).into(), Act::LockPlace(LockPlace::Right), s.lock_place == LockPlace::Right),
         (i18n::t(lg, K::LockLeft).into(), Act::LockPlace(LockPlace::Left), s.lock_place == LockPlace::Left),
     ]); y += rh;

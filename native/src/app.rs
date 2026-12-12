@@ -59,6 +59,13 @@ pub enum Act {
     LockPlace(LockPlace),
     LockApply,
     LockRestore,
+    Ramadan,
+    ImsakMin(i32),
+    SuhoorMin(i32),
+    Friday,
+    Adhkar,
+    Events,
+    Hotkey,
 }
 
 #[derive(Clone, Copy)]
@@ -79,7 +86,7 @@ pub struct Ui {
     pub edit: HWND,
 }
 
-pub struct Banner { pub prayer: Prayer, pub minute: u16, pub reminder: Option<u32> }
+pub struct Banner { pub title: String, pub minute: u16, pub sub: String }
 
 pub struct App {
     pub s: Settings,

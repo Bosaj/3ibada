@@ -273,7 +273,7 @@ fn sync_edit() {
     let on = with(|a| a.ui.tab == Tab::Place).unwrap_or(false);
     unsafe {
         let _ = ShowWindow(h.edit, if on { SW_SHOW } else { SW_HIDE });
-        if on { let _ = SetFocus(Some(h.edit)); }
+        if on { let _ = SetFocus(Some(h.edit)); } else if live(h.studio) { let _ = SetFocus(Some(h.studio)); }
     }
 }
 
@@ -303,13 +303,9 @@ fn tick() {
         a.last_minute = cur;
         let mut out = Vec::new();
         for m in (prev + 1).max(cur - 2)..=cur {
-            let day_min = m.rem_euclid(1440) as i32;
-            for p in Prayer::ALL {
-                if !a.s.alerts[p.idx()] { continue; }
-                let t = a.today.time(p) as i32;
-                if t == day_min && a.fired.insert((m, p.idx(), 0)) { out.push((p, t as u16, None)); }
-                let r = a.s.reminder_min as i32;
-                if r > 0 && p != Prayer::Chorouq && t - r == day_min && a.fired.insert((m, p.idx(), 1)) { out.push((p, t as u16, Some(r as u32))); }
+            let day_min = m.rem_euclid(1440) as u16;
+            for al in crate::events::alerts_at(&a.today, &a.tomorrow, day_min, &a.s) {
+                if a.fired.insert((m, al.key.1 as usize, al.key.0)) { out.push(al); }
             }
         }
         out
@@ -319,14 +315,15 @@ fn tick() {
     if !with(|a| a.studio_visible).unwrap_or(false) { win::trim_memory(); }
     layout_pill();
     redraw_all();
-    for (p, minute, reminder) in alerts { alert(p, minute, reminder); }
+    for al in alerts { alert(al); }
     rearm();
 }
 
-fn alert(p: Prayer, minute: u16, reminder: Option<u32>) {
-    let (mode, custom) = with(|a| { a.banner = Some(Banner { prayer: p, minute, reminder }); (a.s.sound, a.s.custom_sound.clone()) }).unwrap_or((Sound::Silent, None));
+fn alert(al: crate::events::Alert) {
+    let sound = al.sound;
+    let (mode, custom) = with(|a| { a.banner = Some(Banner { title: al.title, minute: al.minute, sub: al.sub }); (a.s.sound, a.s.custom_sound.clone()) }).unwrap_or((Sound::Silent, None));
     show_banner();
-    if reminder.is_none() { sound::play(mode, custom.as_deref()); }
+    if sound { sound::play(mode, custom.as_deref()); }
 }
 
 // ---- network ----------------------------------------------------------------------------
@@ -444,6 +441,18 @@ fn choose_sound() {
     }
 }
 
+/// Win+Alt+P toggles the flyout from anywhere (Ctrl+Alt+P if Win+Alt+P is taken).
+pub fn register_hotkey() {
+    let h = hw();
+    let on = with(|a| a.s.hotkey).unwrap_or(false);
+    unsafe {
+        let _ = UnregisterHotKey(Some(h.core), 1);
+        if on && RegisterHotKey(Some(h.core), 1, MOD_WIN | MOD_ALT | MOD_NOREPEAT, 0x50).is_err() {
+            let _ = RegisterHotKey(Some(h.core), 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x50);
+        }
+    }
+}
+
 fn lock_job() -> Option<lockscreen::Job> {
     with(|a| lockscreen::Job { day: a.today, snap: a.snap, city: a.s.location.display(a.s.lang).to_string(), lang: a.s.lang, hour24: a.s.hour24, place: a.s.lock_place })
 }
@@ -462,11 +471,11 @@ fn step(v: i32, d: i32, lo: i32, hi: i32) -> i32 { (v + d).clamp(lo, hi) }
 
 pub fn apply(act: Act) {
     #[derive(Default)]
-    struct Fx { lock_apply: bool, lock_restore: bool, layout: bool, reload: bool, tab: bool, test: bool, choose: bool, export: bool, online: Option<String>, autostart: Option<bool>, theme: bool, rearm: bool }
+    struct Fx { hotkey: bool, lock_apply: bool, lock_restore: bool, layout: bool, reload: bool, tab: bool, test: bool, choose: bool, export: bool, online: Option<String>, autostart: Option<bool>, theme: bool, rearm: bool }
     let mut fx = Fx::default();
     with(|a| {
         match act {
-            Act::Tab(t) => { a.ui.tab = t; a.ui.scroll = [0.0; 3]; fx.tab = true; fx.rearm = true; }
+            Act::Tab(t) => { a.ui.tab = t; a.ui.scroll = [0.0; 3]; a.ui.status.clear(); fx.tab = true; fx.rearm = true; }
             Act::Lang(l) => { a.s.lang = l; fx.layout = true; }
             Act::Theme(t) => { a.s.theme = t; fx.theme = true; }
             Act::Hour24 => { a.s.hour24 = !a.s.hour24; fx.layout = true; }
@@ -504,6 +513,13 @@ pub fn apply(act: Act) {
             Act::LockToggle => { a.s.lock_enabled = !a.s.lock_enabled; fx.lock_apply = a.s.lock_enabled; }
             Act::LockPlace(p) => { a.s.lock_place = p; fx.lock_apply = a.s.lock_enabled; }
             Act::LockApply => fx.lock_apply = true,
+            Act::Ramadan => a.s.ramadan_mode = !a.s.ramadan_mode,
+            Act::ImsakMin(d) => a.s.imsak_min = step(a.s.imsak_min as i32, d, 0, 30) as u8,
+            Act::SuhoorMin(d) => a.s.suhoor_min = step(a.s.suhoor_min as i32, d, 0, 120) as u8,
+            Act::Friday => a.s.friday_reminders = !a.s.friday_reminders,
+            Act::Adhkar => a.s.adhkar_reminders = !a.s.adhkar_reminders,
+            Act::Events => a.s.event_reminders = !a.s.event_reminders,
+            Act::Hotkey => { a.s.hotkey = !a.s.hotkey; fx.hotkey = true; }
             Act::LockRestore => { fx.lock_restore = true; a.s.lock_enabled = false; }
         }
         a.save();
@@ -514,6 +530,7 @@ pub fn apply(act: Act) {
     if fx.test { let (m, c) = with(|a| (a.s.sound, a.s.custom_sound.clone())).unwrap_or((Sound::Melodic, None)); sound::play(m, c.as_deref()); }
     if fx.choose { choose_sound(); }
     if fx.export { csv_export(); }
+    if fx.hotkey { register_hotkey(); }
     if fx.lock_apply { run_lock_apply(); }
     if fx.lock_restore { run_lock_restore(); }
     if let Some(q) = fx.online { start_online_search(q); }
@@ -585,6 +602,7 @@ unsafe extern "system" fn core_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             LRESULT(0)
         }
         WM_SHOW_STUDIO => { show_studio(None); LRESULT(0) }
+        WM_HOTKEY => { toggle_flyout(); LRESULT(0) }
         WM_LOCKDONE => {
             let m = lockscreen::MESSAGE.lock().map(|g| g.clone()).unwrap_or_default();
             with(|a| {
@@ -827,6 +845,31 @@ unsafe extern "system" fn studio_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             }
             LRESULT(b)
         }
+        WM_KEYDOWN => {
+            // 1-5 pick a tab, Ctrl+Tab cycles, Esc hides, arrows page the Month and scroll lists.
+            let vk = wp.0 as u16;
+            let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+            let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+            let tab = with(|a| a.ui.tab).unwrap_or(Tab::Today);
+            let idx = Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0);
+            match vk {
+                0x31..=0x35 => apply(Act::Tab(Tab::ALL[(vk - 0x31) as usize])),
+                v if v == VK_TAB.0 && ctrl => apply(Act::Tab(Tab::ALL[if shift { (idx + 4) % 5 } else { (idx + 1) % 5 }])),
+                v if v == VK_ESCAPE.0 => hide_studio(),
+                v if v == VK_LEFT.0 && tab == Tab::Month => apply(Act::MonthStep(-1)),
+                v if v == VK_RIGHT.0 && tab == Tab::Month => apply(Act::MonthStep(1)),
+                v if v == VK_UP.0 || v == VK_DOWN.0 || v == VK_PRIOR.0 || v == VK_NEXT.0 => {
+                    let d = match v { x if x == VK_UP.0 => -56.0, x if x == VK_DOWN.0 => 56.0, x if x == VK_PRIOR.0 => -400.0, _ => 400.0 };
+                    with(|a| {
+                        let i = match a.ui.tab { Tab::Month | Tab::Settings => 0, Tab::Place => 2, _ => return };
+                        a.ui.scroll[i] = (a.ui.scroll[i] + d).max(0.0);
+                    });
+                    unsafe { let _ = InvalidateRect(Some(hwnd), None, false); }
+                }
+                _ => {}
+            }
+            LRESULT(0)
+        }
         WM_CLOSE => { hide_studio(); LRESULT(0) }
         _ => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
     }
@@ -844,6 +887,7 @@ pub fn run(background: bool, first_run: bool) {
     let h = hw();
     TASKBAR_CREATED.with(|t| t.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }));
     tray::add(h.core, "3ibada");
+    register_hotkey();
     unsafe {
         let _ = WTSRegisterSessionNotification(h.core, 0);
         let _ = SetWinEventHook(3, 3, None, Some(fg_hook), 0, 0, 0); // EVENT_SYSTEM_FOREGROUND, out-of-context

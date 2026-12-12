@@ -7,6 +7,7 @@ mod catalog;
 mod cities;
 mod countdown;
 mod gfx;
+mod events;
 mod habous;
 mod hijri;
 mod i18n;

@@ -122,7 +122,16 @@ fn hero(c: &Canvas, a: &App, l: &Look, r: R, name_sz: f32, time_sz: f32) {
     let label = upper_if_latin(i18n::t(l.lang, K::Next), l.rtl);
     let name = i18n::prayer(l.lang, a.snap.next);
     let time = fmt_hm(a.snap.next_minute, a.s.hour24);
-    let phrase = i18n::remaining_phrase(l.lang, a.snap.remaining);
+    let mut phrase = i18n::remaining_phrase(l.lang, a.snap.remaining);
+    let ramadan = if a.s.ramadan_mode { crate::events::ramadan_day(&a.today) } else { None };
+    if let Some(d) = ramadan {
+        phrase = format!("{phrase}  ·  {} {d} · {} {}", i18n::t(l.lang, K::Ramadan), i18n::t(l.lang, K::Iftar), fmt_hm(a.today.time(Prayer::Maghrib), a.s.hour24));
+    } else if let Some((e, n)) = crate::events::next_event(&a.today) {
+        if n <= 1 {
+            let when = if n == 0 { i18n::t(l.lang, K::Today2) } else { i18n::t(l.lang, K::Tomorrow) };
+            phrase = format!("{phrase}  ·  {} {when}", crate::events::name(l.lang, e));
+        }
+    }
     let pad = 16.0;
     let (lx, lw) = (r.x + pad, r.w - 2.0 * pad);
     let label_ts = Ts::new(10.5).bold().rtl(l.rtl);
@@ -196,13 +205,10 @@ pub fn draw_banner(c: &Canvas, a: &App, w: f32, h: f32) {
     c.fill(R::new(0.0, 0.0, 6.0, h), l.p.now);
     c.stroke(R::new(0.0, 0.0, w, h), l.p.rule, 1.0);
     let Some(b) = &a.banner else { return };
-    let name = i18n::prayer(l.lang, b.prayer);
     let time = fmt_hm(b.minute, a.s.hour24);
-    c.text(name, R::new(24.0, 8.0, w - 150.0, 44.0), name_ts(30.0, l.rtl), l.p.ink);
+    let fits = measure(&b.title, name_ts(30.0, l.rtl)) < w - 170.0;
+    let title_ts = if fits { name_ts(30.0, l.rtl) } else { name_ts(22.0, l.rtl) };
+    c.text(&b.title, R::new(24.0, 8.0, w - 160.0, 44.0), title_ts, l.p.ink);
     c.text(&time, R::new(w - 150.0, 8.0, 130.0, 44.0), Ts::new(30.0).bold().display().right(), l.p.accent);
-    let sub = match b.reminder {
-        Some(min) => format!("{} {} {}", name, i18n::t(l.lang, K::In), format_args!("{} {}", min, i18n::t(l.lang, K::MinShort))),
-        None => format!("{} {}", i18n::t(l.lang, K::TimeFor), name),
-    };
-    c.text(&format!("{sub} · {}", a.s.location.display(l.lang)), R::new(24.0, 52.0, w - 40.0, 30.0), Ts::new(12.5).rtl(l.rtl), l.p.muted);
+    c.text(&b.sub, R::new(24.0, 52.0, w - 40.0, 30.0), Ts::new(12.5).rtl(l.rtl), l.p.muted);
 }

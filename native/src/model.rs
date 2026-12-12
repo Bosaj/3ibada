@@ -210,6 +210,13 @@ pub struct Settings {
     pub alerts: [bool; PRAYERS],
     pub lock_enabled: bool,
     pub lock_place: LockPlace,
+    pub ramadan_mode: bool,
+    pub imsak_min: u8,
+    pub suhoor_min: u8,
+    pub friday_reminders: bool,
+    pub adhkar_reminders: bool,
+    pub event_reminders: bool,
+    pub hotkey: bool,
 }
 
 impl Default for Settings {
@@ -220,6 +227,8 @@ impl Default for Settings {
             widget_opacity: 96, widget_locked: false, autostart: false, sound: Sound::Melodic,
             custom_sound: None, reminder_min: 15, alerts: [true, false, true, true, true, true],
             lock_enabled: false, lock_place: LockPlace::Right,
+            ramadan_mode: true, imsak_min: 10, suhoor_min: 45, friday_reminders: true,
+            adhkar_reminders: false, event_reminders: true, hotkey: true,
         }
     }
 }
