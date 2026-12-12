@@ -202,7 +202,7 @@ pub fn http_get(url: &str) -> Option<String> { http_bytes(url).map(|b| String::f
 pub fn http_bytes(url: &str) -> Option<Vec<u8>> {
     use windows::Win32::Networking::WinHttp::*;
     unsafe {
-        let agent = wide("3ibada/2.3 (+https://github.com/Bosaj/3ibada)");
+        let agent = wide("3ibada/2.2 (+https://github.com/Bosaj/3ibada)");
         let session = WinHttpOpen(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
         if session.is_null() { return None; }
         // Older Windows only enables TLS 1.0 by default; ask for 1.2.

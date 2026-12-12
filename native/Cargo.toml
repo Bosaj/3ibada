@@ -1,6 +1,6 @@
 [package]
 name = "ibada"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 description = "3ibada - native Salat times for the Windows taskbar and desktop"
 license = "MIT"
