@@ -224,14 +224,16 @@ impl Gfx {
     }
 
     /// A text format for an explicit family (picker previews).
-    pub fn format_family(&mut self, family: &str, size: f32, rtl: bool) -> Option<IDWriteTextFormat> {
+    pub fn format_family(&mut self, family: &str, size: f32, rtl: bool, right: bool) -> Option<IDWriteTextFormat> {
         self.sync_fonts();
         let coll = self.collection_for(family);
         let fmt = unsafe { self.dw.CreateTextFormat(&HSTRING::from(family), coll.as_ref(), DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &HSTRING::from("en-us")).ok()? };
         unsafe {
             let _ = fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             let _ = fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-            if rtl { let _ = fmt.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT); let _ = fmt.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING); }
+            if rtl { let _ = fmt.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT); }
+            // Physical side: left unless asked for right; RTL leading is the right edge.
+            let _ = fmt.SetTextAlignment(if right != rtl { DWRITE_TEXT_ALIGNMENT_TRAILING } else { DWRITE_TEXT_ALIGNMENT_LEADING });
         }
         Some(fmt)
     }
@@ -368,7 +370,7 @@ impl Surface {
         if !self.ensure() { return; }
         let (rt, brush) = (self.rt.clone().unwrap(), self.brush.clone().unwrap());
         unsafe { rt.BeginDraw(); }
-        f(&Canvas { rt: &rt, brush: &brush });
+        f(&Canvas { rt: &rt, brush: &brush, mirror: std::cell::Cell::new(0.0) });
         let r = unsafe { rt.EndDraw(None, None) };
         if let Err(e) = r {
             if e.code().0 as u32 == 0x8899000C { // D2DERR_RECREATE_TARGET
@@ -379,10 +381,13 @@ impl Surface {
     }
 }
 
-pub struct Canvas<'a> { pub rt: &'a ID2D1RenderTarget, brush: &'a ID2D1SolidColorBrush }
+/// Drawing surface. With a mirror width set (right-to-left layouts), every x coordinate
+/// is flipped and left/right text alignment swaps, so one layout serves both directions.
+/// Glyphs and photos are never flipped, only their positions.
+pub struct Canvas<'a> { pub rt: &'a ID2D1RenderTarget, brush: &'a ID2D1SolidColorBrush, mirror: std::cell::Cell<f32> }
 
 impl<'a> Canvas<'a> {
-    pub fn new(rt: &'a ID2D1RenderTarget, brush: &'a ID2D1SolidColorBrush) -> Self { Canvas { rt, brush } }
+    pub fn new(rt: &'a ID2D1RenderTarget, brush: &'a ID2D1SolidColorBrush) -> Self { Canvas { rt, brush, mirror: std::cell::Cell::new(0.0) } }
 }
 
 impl<'a> Canvas<'a> {
@@ -391,41 +396,54 @@ impl<'a> Canvas<'a> {
         self.brush
     }
 
+    /// Mirror the layout around a surface of width w (0 turns mirroring off).
+    pub fn set_mirror(&self, w: f32) { self.mirror.set(w); }
+    pub fn mirror(&self) -> f32 { self.mirror.get() }
+    /// A layout rectangle in surface coordinates.
+    pub fn mx(&self, r: R) -> R { let m = self.mirror.get(); if m > 0.0 { R::new(m - r.x - r.w, r.y, r.w, r.h) } else { r } }
+    fn x(&self, x: f32) -> f32 { let m = self.mirror.get(); if m > 0.0 { m - x } else { x } }
+
     pub fn clear(&self, c: Rgb) { unsafe { self.rt.Clear(Some(&color(c, 1.0))); } }
 
     pub fn fill(&self, r: R, c: Rgb) { self.fill_a(r, c, 1.0) }
     pub fn fill_a(&self, r: R, c: Rgb, a: f32) {
         let b = self.use_color(c, a);
-        unsafe { self.rt.FillRectangle(&r.d2d(), b); }
+        unsafe { self.rt.FillRectangle(&self.mx(r).d2d(), b); }
     }
 
     pub fn stroke(&self, r: R, c: Rgb, width: f32) {
         let b = self.use_color(c, 1.0);
-        unsafe { self.rt.DrawRectangle(&r.inset(width / 2.0).d2d(), b, width, None); }
+        unsafe { self.rt.DrawRectangle(&self.mx(r).inset(width / 2.0).d2d(), b, width, None); }
     }
 
-    pub fn round_fill(&self, r: R, radius: f32, c: Rgb) {
-        let b = self.use_color(c, 1.0);
-        let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: radius, radiusY: radius };
+    pub fn round_fill(&self, r: R, radius: f32, c: Rgb) { self.round_fill_a(r, radius, c, 1.0) }
+    pub fn round_fill_a(&self, r: R, radius: f32, c: Rgb, a: f32) {
+        let b = self.use_color(c, a);
+        let rr = D2D1_ROUNDED_RECT { rect: self.mx(r).d2d(), radiusX: radius, radiusY: radius };
         unsafe { self.rt.FillRoundedRectangle(&rr, b); }
+    }
+    pub fn round_stroke(&self, r: R, radius: f32, c: Rgb, width: f32) {
+        let b = self.use_color(c, 1.0);
+        let rr = D2D1_ROUNDED_RECT { rect: self.mx(r).inset(width / 2.0).d2d(), radiusX: radius, radiusY: radius };
+        unsafe { self.rt.DrawRoundedRectangle(&rr, b, width, None); }
     }
 
     pub fn hline(&self, x0: f32, x1: f32, y: f32, c: Rgb) { self.line(x0, y, x1, y, c, 1.0) }
 
     pub fn line(&self, x0: f32, y0: f32, x1: f32, y1: f32, c: Rgb, width: f32) {
         let b = self.use_color(c, 1.0);
-        unsafe { self.rt.DrawLine(Vector2 { X: x0, Y: y0 }, Vector2 { X: x1, Y: y1 }, b, width, None); }
+        unsafe { self.rt.DrawLine(Vector2 { X: self.x(x0), Y: y0 }, Vector2 { X: self.x(x1), Y: y1 }, b, width, None); }
     }
 
     pub fn circle(&self, cx: f32, cy: f32, r: f32, c: Rgb, width: f32) {
         let b = self.use_color(c, 1.0);
-        let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: r, radiusY: r };
+        let e = D2D1_ELLIPSE { point: Vector2 { X: self.x(cx), Y: cy }, radiusX: r, radiusY: r };
         unsafe { self.rt.DrawEllipse(&e, b, width, None); }
     }
 
     pub fn disc(&self, cx: f32, cy: f32, r: f32, c: Rgb) {
         let b = self.use_color(c, 1.0);
-        let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: r, radiusY: r };
+        let e = D2D1_ELLIPSE { point: Vector2 { X: self.x(cx), Y: cy }, radiusX: r, radiusY: r };
         unsafe { self.rt.FillEllipse(&e, b); }
     }
 
@@ -447,8 +465,9 @@ impl<'a> Canvas<'a> {
         with_gfx(|g| unsafe {
             if let Ok(geo) = g.d2d.CreatePathGeometry() {
                 if let Ok(sink) = geo.Open() {
-                    sink.BeginFigure(pts[0], D2D1_FIGURE_BEGIN_FILLED);
-                    for p in &pts[1..] { sink.AddLine(*p); }
+                    let f = |p: &Vector2| Vector2 { X: self.x(p.X), Y: p.Y };
+                    sink.BeginFigure(f(&pts[0]), D2D1_FIGURE_BEGIN_FILLED);
+                    for p in &pts[1..] { sink.AddLine(f(p)); }
                     sink.EndFigure(D2D1_FIGURE_END_CLOSED);
                     let _ = sink.Close();
                     self.rt.FillGeometry(&geo, b, None);
@@ -476,7 +495,7 @@ impl<'a> Canvas<'a> {
         with_gfx(|g| unsafe {
             if let Ok(geo) = g.d2d.CreatePathGeometry() {
                 if let Ok(sink) = geo.Open() {
-                    Self::khatam_figure(&sink, cx, cy, r);
+                    Self::khatam_figure(&sink, self.x(cx), cy, r);
                     let _ = sink.Close();
                     self.rt.DrawGeometry(&geo, b, width, None);
                 }
@@ -487,6 +506,14 @@ impl<'a> Canvas<'a> {
     /// Zellige star-and-cross field: khatam stars on a square lattice whose axis tips
     /// touch, leaving the classic cross between them. One cached geometry per field.
     pub fn zellige(&self, r: R, cell: f32, c: Rgb, a: f32, width: f32) {
+        let r = self.mx(r);
+        let m = self.mirror.get();
+        self.mirror.set(0.0);
+        self.zellige_at(r, cell, c, a, width);
+        self.mirror.set(m);
+    }
+
+    fn zellige_at(&self, r: R, cell: f32, c: Rgb, a: f32, width: f32) {
         thread_local! { static CACHE: RefCell<HashMap<(i32, i32, i32, i32, i32), ID2D1PathGeometry>> = RefCell::new(HashMap::new()); }
         let key = (r.x as i32, r.y as i32, r.w as i32, r.h as i32, cell as i32);
         let geo = CACHE.with(|m| {
@@ -523,8 +550,8 @@ impl<'a> Canvas<'a> {
         with_gfx(|g| unsafe {
             if let Ok(geo) = g.d2d.CreatePathGeometry() {
                 if let Ok(sink) = geo.Open() {
-                    sink.BeginFigure(Vector2 { X: pts[0].0, Y: pts[0].1 }, D2D1_FIGURE_BEGIN_HOLLOW);
-                    for p in &pts[1..] { sink.AddLine(Vector2 { X: p.0, Y: p.1 }); }
+                    sink.BeginFigure(Vector2 { X: self.x(pts[0].0), Y: pts[0].1 }, D2D1_FIGURE_BEGIN_HOLLOW);
+                    for p in &pts[1..] { sink.AddLine(Vector2 { X: self.x(p.0), Y: p.1 }); }
                     sink.EndFigure(D2D1_FIGURE_END_OPEN);
                     let _ = sink.Close();
                     self.rt.DrawGeometry(&geo, b, width, None);
@@ -535,7 +562,7 @@ impl<'a> Canvas<'a> {
 
     pub fn disc_a(&self, cx: f32, cy: f32, r: f32, c: Rgb, a: f32) {
         let b = self.use_color(c, a);
-        let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: r, radiusY: r };
+        let e = D2D1_ELLIPSE { point: Vector2 { X: self.x(cx), Y: cy }, radiusX: r, radiusY: r };
         unsafe { self.rt.FillEllipse(&e, b); }
     }
 
@@ -552,6 +579,7 @@ impl<'a> Canvas<'a> {
             Some(b)
         });
         let Some(bmp) = bmp else { return false };
+        let r = self.mx(r);
         unsafe {
             let s = bmp.GetSize();
             let scale = (r.w / s.width).max(r.h / s.height);
@@ -563,23 +591,31 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn text_family(&self, s: &str, r: R, family: &str, size: f32, rtl: bool, c: Rgb) {
-        let Some(fmt) = with_gfx(|g| g.format_family(family, size, rtl)) else { return };
+        let Some(fmt) = with_gfx(|g| g.format_family(family, size, rtl, self.mirror.get() > 0.0)) else { return };
         let wide: Vec<u16> = s.encode_utf16().collect();
         let b = self.use_color(c, 1.0);
-        unsafe { self.rt.DrawText(&wide, &fmt, &r.d2d(), b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL); }
+        unsafe { self.rt.DrawText(&wide, &fmt, &self.mx(r).d2d(), b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL); }
     }
 
-    pub fn clip(&self, r: R) { unsafe { self.rt.PushAxisAlignedClip(&r.d2d(), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); } }
+    pub fn clip(&self, r: R) { unsafe { self.rt.PushAxisAlignedClip(&self.mx(r).d2d(), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); } }
     pub fn unclip(&self) { unsafe { self.rt.PopAxisAlignedClip(); } }
 
     pub fn text(&self, s: &str, r: R, ts: Ts, c: Rgb) { self.text_a(s, r, ts, c, 1.0) }
     pub fn text_a(&self, s: &str, r: R, ts: Ts, c: Rgb, a: f32) {
         if s.is_empty() { return; }
+        let mut ts = ts;
+        if self.mirror.get() > 0.0 { ts.align = match ts.align { Align::Left => Align::Right, Align::Right => Align::Left, a => a }; }
         let fmt = with_gfx(|g| g.format(&ts));
         let wide: Vec<u16> = s.encode_utf16().collect();
         let b = self.use_color(c, a);
-        unsafe { self.rt.DrawText(&wide, &fmt, &r.d2d(), b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL); }
+        unsafe { self.rt.DrawText(&wide, &fmt, &self.mx(r).d2d(), b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL); }
     }
+}
+
+/// Blend two colours: t = 0 gives a, t = 1 gives b.
+pub fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    let ch = |s: u32| { let (x, y) = (((a >> s) & 0xFF) as f32, ((b >> s) & 0xFF) as f32); ((x + (y - x) * t).round() as u32) << s };
+    ch(16) | ch(8) | ch(0)
 }
 
 unsafe fn load_bitmap(rt: &ID2D1RenderTarget, path: &std::path::Path) -> Option<ID2D1Bitmap> {

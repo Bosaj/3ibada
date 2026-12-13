@@ -258,8 +258,18 @@ fn position_edit() {
     if !live(h.edit) { return; }
     let dpi = win::dpi_for(h.studio);
     let e = studio::EDIT;
+    // In right-to-left languages the window is mirrored: the box moves to the right and types right to left.
+    let rtl = with(|a| a.s.lang.is_rtl()).unwrap_or(false);
+    let mut rc = RECT::default();
+    unsafe { let _ = GetClientRect(h.studio, &mut rc); }
+    let wd = rc.right as f32 * 96.0 / dpi as f32;
+    let ex = if rtl { wd - e.x - e.w } else { e.x };
     unsafe {
-        let _ = SetWindowPos(h.edit, None, px(e.x + 10.0, dpi), px(e.y + 8.0, dpi), px(e.w - 20.0, dpi), px(e.h - 16.0, dpi), SWP_NOZORDER);
+        let st = GetWindowLongPtrW(h.edit, GWL_STYLE) & !(ES_RIGHT as isize);
+        let _ = SetWindowLongPtrW(h.edit, GWL_STYLE, if rtl { st | ES_RIGHT as isize } else { st });
+        let xs = GetWindowLongPtrW(h.edit, GWL_EXSTYLE) & !(WS_EX_RTLREADING.0 as isize);
+        let _ = SetWindowLongPtrW(h.edit, GWL_EXSTYLE, if rtl { xs | WS_EX_RTLREADING.0 as isize } else { xs });
+        let _ = SetWindowPos(h.edit, None, px(ex + 10.0, dpi), px(e.y + 8.0, dpi), px(e.w - 20.0, dpi), px(e.h - 16.0, dpi), SWP_NOZORDER | SWP_FRAMECHANGED);
         let mut lf = LOGFONTW { lfHeight: -px(15.0, dpi), lfWeight: 400, ..Default::default() };
         for (i, ch) in "Segoe UI".encode_utf16().enumerate() { lf.lfFaceName[i] = ch; }
         let font = CreateFontIndirectW(&lf);
@@ -617,7 +627,7 @@ pub fn apply(act: Act) {
     if fx.lock_restore { run_lock_restore(); }
     if let Some(q) = fx.online { start_online_search(q); }
     if fx.tab { sync_edit(); }
-    if fx.layout || fx.reload { layout_pill(); layout_widget(); }
+    if fx.layout || fx.reload { layout_pill(); layout_widget(); position_edit(); }
     if fx.reload { start_fetch(); }
     if fx.rearm { rearm(); }
     update_tip();
@@ -846,7 +856,7 @@ unsafe extern "system" fn studio_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
     match msg {
         WM_PAINT => { paint(hwnd, |c, a, w, h| studio::draw(c, a, w, h)); LRESULT(0) }
         WM_ERASEBKGND => LRESULT(1),
-        WM_SIZE => { let _ = InvalidateRect(Some(hwnd), None, false); LRESULT(0) }
+        WM_SIZE => { position_edit(); let _ = InvalidateRect(Some(hwnd), None, false); LRESULT(0) }
         WM_GETMINMAXINFO => {
             let dpi = win::dpi_for(hwnd);
             let mmi = unsafe { &mut *(lp.0 as *mut MINMAXINFO) };
@@ -890,7 +900,10 @@ unsafe extern "system" fn studio_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             let mut pt = POINT { x: win::loword(lp.0), y: win::hiword(lp.0) };
             unsafe { let _ = ScreenToClient(hwnd, &mut pt); }
             let dpi = win::dpi_for(hwnd) as f32;
-            let xd = pt.x as f32 * 96.0 / dpi;
+            let mut rc = RECT::default();
+            unsafe { let _ = GetClientRect(hwnd, &mut rc); }
+            let rtl = with(|a| a.s.lang.is_rtl()).unwrap_or(false);
+            let xd = if rtl { rc.right - pt.x } else { pt.x } as f32 * 96.0 / dpi;
             with(|a| {
                 if a.ui.picker.is_some() { a.ui.picker_scroll = (a.ui.picker_scroll - delta * 56.0).max(0.0); return; }
                 let i = match a.ui.tab { Tab::Month | Tab::Settings => 0, Tab::Place => if xd < 430.0 { 1 } else { 2 }, _ => return };

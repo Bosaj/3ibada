@@ -27,91 +27,135 @@ struct B<'a, 'b> {
     clip: R,
 }
 
+/// Corner radius of controls; cards use CARD_R.
+const RAD: f32 = 8.0;
+const CARD_R: f32 = 12.0;
+/// Inner padding of a row inside a card.
+const PAD: f32 = 16.0;
+
 impl<'a, 'b> B<'a, 'b> {
     fn visible(&self, r: R) -> bool { r.bottom() > self.clip.y && r.y < self.clip.bottom() }
 
-    /// Register a clickable region; returns whether the pointer is over it.
+    /// Register a clickable region; returns whether the pointer is over it. Regions are
+    /// stored in window coordinates, so mirrored (right-to-left) layouts hit-test correctly.
     fn hit(&mut self, r: R, act: Act) -> bool {
         if !self.visible(r) { return false; }
         let vis = R::new(r.x, r.y.max(self.clip.y), r.w, (r.bottom().min(self.clip.bottom()) - r.y.max(self.clip.y)).max(0.0));
-        self.hits.push(Hit { r: vis, act });
+        self.hits.push(Hit { r: self.c.mx(vis), act });
         self.hover == Some(self.hits.len() - 1)
     }
 
-    fn txt(&self, s: &str, r: R, ts: Ts, c: Rgb) { self.c.text(s, r, ts.rtl(self.rtl && ts.font == Font::Body), c); }
+    /// Interface text. In Arabic, strings with Arabic letters read right to left in the
+    /// Arabic face; Latin-only strings (language codes, file names) keep Segoe UI.
+    fn txt(&self, s: &str, r: R, ts: Ts, c: Rgb) {
+        let arabic = s.chars().any(|ch| ('\u{0600}'..='\u{06FF}').contains(&ch));
+        self.c.text(s, r, ts.rtl(self.rtl && ts.font == Font::Body && arabic), c);
+    }
+
+    /// Soft tint behind a hovered row.
+    fn hover_bg(&self, row: R) { self.c.round_fill(row.inset(4.0), RAD, mix(self.p.panel, self.p.accent, 0.07)); }
+
+    /// Background of an inset control (segmented group, stepper, value field).
+    fn well(&self, r: R, hot: bool) {
+        self.c.round_fill(r, RAD, self.p.bg);
+        self.c.round_stroke(r, RAD, if hot { self.p.accent } else { self.p.rule }, 1.0);
+    }
 
     fn button(&mut self, r: R, label: &str, act: Act, primary: bool) {
         let hot = self.hit(r, act);
-        let (fill, ink) = if primary { (self.p.accent, self.p.on_accent) } else { (if hot { self.p.field } else { self.p.panel }, self.p.ink) };
-        self.c.fill(r, fill);
-        if !primary { self.c.stroke(r, if hot { self.p.accent } else { self.p.rule }, 1.0); }
+        let ink = if primary {
+            self.c.round_fill(r, RAD, if hot { mix(self.p.accent, self.p.ink, 0.16) } else { self.p.accent });
+            self.p.on_accent
+        } else {
+            self.c.round_fill(r, RAD, if hot { mix(self.p.panel, self.p.accent, 0.10) } else { self.p.panel });
+            self.c.round_stroke(r, RAD, if hot { self.p.accent } else { self.p.rule }, 1.0);
+            if hot { self.p.accent } else { self.p.ink }
+        };
         self.txt(label, r, Ts::new(13.0).medium().center(), ink);
     }
 
     fn button_auto(&mut self, x_right: f32, y: f32, label: &str, act: Act, primary: bool) -> f32 {
-        let w = measure(label, Ts::new(13.0).medium()) + 28.0;
-        self.button(R::new(x_right - w, y - 2.0, w, 34.0), label, act, primary);
+        let w = (measure(label, Ts::new(13.0).medium()) + 32.0).max(40.0);
+        self.button(R::new(x_right - w, y - 3.0, w, 36.0), label, act, primary);
         x_right - w - 8.0
+    }
+
+    /// A rounded card behind a group of rows, with hairlines between them.
+    fn card(&self, x: f32, y: f32, w: f32, rows: &[f32]) -> f32 {
+        let h: f32 = rows.iter().sum();
+        let r = R::new(x, y, w, h);
+        self.c.round_fill(r, CARD_R, self.p.panel);
+        self.c.round_stroke(r, CARD_R, self.p.rule, 1.0);
+        let mut yy = y;
+        for rh in &rows[..rows.len().saturating_sub(1)] {
+            yy += rh;
+            self.c.hline(x + PAD, x + w - PAD, yy - 0.5, self.p.rule);
+        }
+        h
     }
 
     fn toggle(&mut self, row: R, label: &str, on: bool, act: Act) {
         let hot = self.hit(row, act);
-        if hot { self.c.fill(row, self.p.field); }
-        self.txt(label, R::new(row.x + 8.0, row.y, row.w - 80.0, row.h), Ts::new(14.0), self.p.ink);
-        let (w, h) = (38.0, 20.0);
-        let r = R::new(row.right() - w - 8.0, row.y + (row.h - h) / 2.0, w, h);
-        self.c.fill(r, if on { self.p.accent } else { self.p.panel });
-        self.c.stroke(r, if on { self.p.accent } else { self.p.muted }, 1.0);
-        let knob = if on { R::new(r.right() - 16.0, r.y + 4.0, 12.0, 12.0) } else { R::new(r.x + 4.0, r.y + 4.0, 12.0, 12.0) };
-        self.c.fill(knob, if on { self.p.on_accent } else { self.p.muted });
+        if hot { self.hover_bg(row); }
+        self.txt(label, R::new(row.x + PAD, row.y, row.w - 100.0, row.h), Ts::new(14.0), self.p.ink);
+        let (w, h) = (42.0, 24.0);
+        let r = R::new(row.right() - w - PAD, row.y + (row.h - h) / 2.0, w, h);
+        let track = if on { self.p.accent } else { mix(self.p.rule, self.p.muted, 0.35) };
+        self.c.round_fill(r, h / 2.0, if hot && !on { mix(track, self.p.accent, 0.3) } else { track });
+        let kx = if on { r.right() - h / 2.0 } else { r.x + h / 2.0 };
+        self.c.disc(kx, r.y + h / 2.0, h / 2.0 - 3.0, if on { self.p.on_accent } else { self.p.panel });
     }
 
     fn seg(&mut self, row: R, label: &str, items: &[(String, Act, bool)]) {
-        self.txt(label, R::new(row.x + 8.0, row.y, row.w * 0.4, row.h), Ts::new(14.0), self.p.ink);
-        let widths: Vec<f32> = items.iter().map(|(s, _, _)| (measure(s, Ts::new(12.5).medium()) + 22.0).max(54.0)).collect();
-        let total: f32 = widths.iter().sum();
-        let mut x = row.right() - total - 8.0;
+        self.txt(label, R::new(row.x + PAD, row.y, row.w * 0.4, row.h), Ts::new(14.0), self.p.ink);
+        let widths: Vec<f32> = items.iter().map(|(s, _, _)| (measure(s, Ts::new(12.5).medium()) + 24.0).max(52.0)).collect();
+        let total: f32 = widths.iter().sum::<f32>() + 6.0;
+        let group = R::new(row.right() - total - PAD + 4.0, row.y + (row.h - 36.0) / 2.0, total, 36.0);
+        self.well(group, false);
+        let mut x = group.x + 3.0;
         for ((s, act, sel), w) in items.iter().zip(widths) {
-            let r = R::new(x, row.y + (row.h - 34.0) / 2.0, w, 34.0);
+            let r = R::new(x, group.y + 3.0, w, 30.0);
             let hot = self.hit(r, *act);
-            self.c.fill(r, if *sel { self.p.accent } else if hot { self.p.field } else { self.p.panel });
-            self.c.stroke(r, if *sel { self.p.accent } else { self.p.rule }, 1.0);
-            self.txt(s, r, Ts::new(12.5).medium().center(), if *sel { self.p.on_accent } else { self.p.ink });
+            if *sel { self.c.round_fill(r, RAD - 2.0, self.p.accent); }
+            else if hot { self.c.round_fill(r, RAD - 2.0, mix(self.p.bg, self.p.accent, 0.12)); }
+            self.txt(s, r, Ts::new(12.5).medium().center(), if *sel { self.p.on_accent } else if hot { self.p.accent } else { self.p.ink });
             x += w;
         }
     }
 
     fn stepper(&mut self, row: R, label: &str, value: &str, minus: Act, plus: Act) {
-        self.txt(label, R::new(row.x + 8.0, row.y, row.w * 0.6, row.h), Ts::new(14.0), self.p.ink);
-        // 36 dip squares: comfortable hit targets without crowding the row.
+        self.txt(label, R::new(row.x + PAD, row.y, row.w * 0.6, row.h), Ts::new(14.0), self.p.ink);
+        // One rounded group: [−] value [+], 36 dip tall for comfortable targets.
         let y = row.y + (row.h - 36.0) / 2.0;
-        let plus_r = R::new(row.right() - 44.0, y, 36.0, 36.0);
-        let val_r = R::new(plus_r.x - 60.0, y, 60.0, 36.0);
-        let minus_r = R::new(val_r.x - 36.0, y, 36.0, 36.0);
+        let group = R::new(row.right() - PAD - 136.0, y, 136.0, 36.0);
+        self.well(group, false);
+        let minus_r = R::new(group.x, y, 38.0, 36.0);
+        let plus_r = R::new(group.right() - 38.0, y, 38.0, 36.0);
+        let val_r = R::new(minus_r.right(), y, group.w - 76.0, 36.0);
         for (r, sym, act) in [(minus_r, "−", minus), (plus_r, "+", plus)] {
             let hot = self.hit(r, act);
-            self.c.fill(r, if hot { self.p.field } else { self.p.panel });
-            self.c.stroke(r, if hot { self.p.accent } else { self.p.rule }, 1.0);
-            self.txt(sym, r, Ts::new(16.0).center(), self.p.ink);
+            if hot { self.c.round_fill(r.inset(3.0), RAD - 2.0, mix(self.p.bg, self.p.accent, 0.14)); }
+            self.txt(sym, r, Ts::new(17.0).center(), if hot { self.p.accent } else { self.p.ink });
         }
+        self.c.line(minus_r.right(), y + 8.0, minus_r.right(), y + 28.0, self.p.rule, 1.0);
+        self.c.line(plus_r.x, y + 8.0, plus_r.x, y + 28.0, self.p.rule, 1.0);
         self.txt(value, val_r, Ts::new(14.0).display().medium().center(), self.p.ink);
     }
 
-    /// Label on the left, current value in a field on the right; the whole row opens a picker.
+    /// Label at the start, current value in a field at the end; the whole row opens a picker.
     fn choice(&mut self, row: R, label: &str, value: &str, act: Act) {
         let hot = self.hit(row, act);
-        if hot { self.c.fill(row, self.p.field); }
-        self.txt(label, R::new(row.x + 8.0, row.y, row.w * 0.4, row.h), Ts::new(14.0), self.p.ink);
-        let f = R::new(row.right() - 328.0, row.y + 7.0, 320.0, row.h - 14.0);
-        self.c.fill(f, self.p.panel);
-        self.c.stroke(f, if hot { self.p.accent } else { self.p.rule }, 1.0);
-        self.txt(value, R::new(f.x + 12.0, f.y, f.w - 40.0, f.h), Ts::new(13.0).medium(), self.p.ink);
-        self.txt("›", R::new(f.right() - 28.0, f.y, 20.0, f.h), Ts::new(18.0).center(), self.p.muted);
+        if hot { self.hover_bg(row); }
+        self.txt(label, R::new(row.x + PAD, row.y, row.w * 0.4, row.h), Ts::new(14.0), self.p.ink);
+        let f = R::new(row.right() - PAD - 320.0, row.y + (row.h - 36.0) / 2.0, 320.0, 36.0);
+        self.well(f, hot);
+        self.txt(value, R::new(f.x + 14.0, f.y, f.w - 44.0, f.h), Ts::new(13.0).medium(), self.p.ink);
+        // The chevron points forward in the reading direction.
+        self.txt(if self.rtl { "‹" } else { "›" }, R::new(f.right() - 30.0, f.y, 20.0, f.h - 3.0), Ts::new(20.0).center(), if hot { self.p.accent } else { self.p.muted });
     }
 
     fn section(&self, x: f32, y: f32, w: f32, title: &str) {
-        self.txt(&title.to_uppercase(), R::new(x, y, w, 20.0), Ts::new(11.0).bold(), self.p.muted);
-        self.c.hline(x, x + w, y + 22.0, self.p.rule);
+        self.txt(&title.to_uppercase(), R::new(x + 4.0, y, w, 20.0), Ts::new(11.0).bold(), self.p.muted);
     }
 }
 
@@ -119,6 +163,8 @@ pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
     let lang = a.s.lang;
     let mut b = B { c, p: pal(a.dark), lang, rtl: lang.is_rtl(), hits: Vec::new(), hover: a.ui.hover, clip: R::new(0.0, MAST_H, w, h - MAST_H) };
     c.clear(b.p.bg);
+    // Right-to-left languages get the whole window mirrored, not just their text.
+    if b.rtl { c.set_mirror(w); }
     let tab = a.ui.tab;
     // The sky band: the whole hero on Today, the masthead elsewhere.
     let band_h = if tab == Tab::Today { HERO_H } else { MAST_H };
@@ -136,6 +182,7 @@ pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
     }
     masthead(&mut b, a, w);
     if let Some(kind) = a.ui.picker { picker(&mut b, a, w, h, kind); }
+    c.set_mirror(0.0);
     a.ui.hits = b.hits;
 }
 
@@ -158,7 +205,7 @@ fn masthead(b: &mut B, a: &App, w: f32) {
         let active = a.ui.tab == t;
         let alpha = if active { 1.0 } else if hot { 0.95 } else { 0.62 };
         c.text_a(s, r, Ts::new(14.0).medium().center().rtl(b.rtl), BAND_INK, alpha);
-        if active { c.fill(R::new(x + 14.0, MAST_H - 4.0, tw - 28.0, 3.0), SAFFRON); }
+        if active { c.round_fill(R::new(x + 14.0, MAST_H - 5.0, tw - 28.0, 3.0), 1.5, SAFFRON); }
         x += tw;
     }
     let city = a.s.location.display(b.lang);
@@ -200,20 +247,20 @@ fn today(b: &mut B, a: &App, w: f32, h: f32) {
         let is_next = a.snap.next == *p;
         let t = if is_next { a.snap.next_minute } else { a.today.time(*p) };
         let dim = *p == Prayer::Chorouq || (!is_next && t <= now_min);
-        c.fill(r, b.p.panel);
-        c.stroke(r, if is_next { b.p.now } else { b.p.rule }, 1.0);
-        if is_next { c.fill(R::new(r.x, r.y, r.w, 4.0), b.p.now); }
+        c.round_fill(r, CARD_R, b.p.panel);
+        c.round_stroke(r, CARD_R, if is_next { b.p.now } else { b.p.rule }, if is_next { 1.5 } else { 1.0 });
+        if is_next { c.round_fill(R::new(r.x + 14.0, r.y + 10.0, 22.0, 4.0), 2.0, b.p.now); }
         let ink = if dim { b.p.muted } else { b.p.ink };
-        c.text(i18n::prayer(b.lang, *p), R::new(r.x + 14.0, r.y + 12.0, r.w - 28.0, 28.0), name_ts(16.0, rtl), ink);
+        c.text(i18n::prayer(b.lang, *p), R::new(r.x + 14.0, r.y + 16.0, r.w - 28.0, 28.0), name_ts(16.0, rtl), ink);
         let tts = if is_next { Ts::new(30.0).display().bold() } else { Ts::new(28.0).display().medium() };
-        c.text(&fmt_hm(t, a.s.hour24), R::new(r.x + 14.0, r.y + 46.0, r.w - 28.0, 40.0), tts, if is_next { b.p.accent } else { ink });
+        c.text(&fmt_hm(t, a.s.hour24), R::new(r.x + 14.0, r.y + 48.0, r.w - 28.0, 40.0), tts, if is_next { b.p.accent } else { ink });
     }
 
     // Two cards: next event, then Ramadan or a Qibla glance.
     let cy = ty + th + 18.0;
     let cw = (w - 64.0 - gap) / 2.0;
     let ch = (h - cy - 52.0).clamp(64.0, 96.0);
-    let card = |x: f32| { let r = R::new(x, cy, cw, ch); c.fill(r, b.p.panel); c.stroke(r, b.p.rule, 1.0); r };
+    let card = |x: f32| { let r = R::new(x, cy, cw, ch); c.round_fill(r, CARD_R, b.p.panel); c.round_stroke(r, CARD_R, b.p.rule, 1.0); r };
     let r1 = card(32.0);
     if let Some((e, n)) = crate::events::next_event(&a.today) {
         b.txt(&i18n::t(b.lang, K::NextEvent).to_uppercase(), R::new(r1.x + 16.0, r1.y + 12.0, r1.w - 32.0, 18.0), Ts::new(11.0).bold(), b.p.muted);
@@ -241,7 +288,7 @@ fn today(b: &mut B, a: &App, w: f32, h: f32) {
         c.text(&format!("{:.1}° {}", q.bearing, q.cardinal), R::new(r2.x + 16.0, r2.y + 32.0, r2.w * 0.6, 40.0), Ts::new(28.0).display().medium(), b.p.ink);
         c.text(&format!("{} km", group(q.distance_km as i64)), R::new(r2.x + r2.w * 0.55, r2.y + 32.0, r2.w * 0.45 - 16.0, 40.0), Ts::new(14.0).display().right(), b.p.muted);
         let hit = b.hit(r2, Act::Tab(Tab::Qibla));
-        if hit { c.stroke(r2, b.p.accent, 1.0); }
+        if hit { c.round_stroke(r2, CARD_R, b.p.accent, 1.5); }
     }
 
     let src = if a.fetching { i18n::t(b.lang, K::Syncing).to_string() } else { i18n::source(b.lang, a.today.source).to_string() };
@@ -258,8 +305,10 @@ fn month(b: &mut B, a: &mut App, w: f32, h: f32) {
     b.txt(&title, R::new(32.0, top, 360.0, 40.0), Ts::new(26.0).bold().display(), b.p.ink);
     let mut x = w - 32.0;
     x = b.button_auto(x, top + 5.0, i18n::t(b.lang, K::Export), Act::Export, false);
-    x = b.button_auto(x, top + 5.0, "›", Act::MonthStep(1), false);
-    let _ = b.button_auto(x, top + 5.0, "‹", Act::MonthStep(-1), false);
+    // Arrows point the way the calendar runs in the reading direction.
+    let (next, prev) = if b.rtl { ("‹", "›") } else { ("›", "‹") };
+    x = b.button_auto(x, top + 5.0, next, Act::MonthStep(1), false);
+    let _ = b.button_auto(x, top + 5.0, prev, Act::MonthStep(-1), false);
     if !a.ui.status.is_empty() {
         b.txt(&a.ui.status.clone(), R::new(32.0, top + 42.0, w - 64.0, 20.0), Ts::new(11.5), b.p.muted);
     }
@@ -288,7 +337,7 @@ fn month(b: &mut B, a: &mut App, w: f32, h: f32) {
         let ry = body.y + i as f32 * row_h - a.ui.scroll[0];
         if ry + row_h < body.y || ry > body.bottom() { continue; }
         let is_today = d.date == a.now.date;
-        if is_today { c.fill(R::new(table_x, ry, table_w, row_h), b.p.panel); c.fill(R::new(table_x, ry + 4.0, 3.0, row_h - 8.0), b.p.now); }
+        if is_today { c.round_fill(R::new(table_x, ry + 1.0, table_w, row_h - 2.0), 6.0, b.p.panel); c.round_fill(R::new(table_x + 3.0, ry + 7.0, 3.0, row_h - 14.0), 1.5, b.p.now); }
         c.hline(table_x, table_x + table_w, ry + row_h - 0.5, b.p.rule);
         let label = format!("{} {}", i18n::weekday(b.lang, d.date.weekday()), d.date.d);
         let weekend = d.date.weekday() == 4; // Friday
@@ -317,6 +366,10 @@ fn qibla(b: &mut B, a: &App, w: f32, h: f32) {
     let area_h = h - MAST_H;
     let radius = (area_h / 2.0 - 40.0).clamp(90.0, 190.0);
     let (cx, cy) = (32.0 + radius + 24.0, MAST_H + area_h / 2.0);
+    // The compass is a map, not text: it keeps east on the right in every language.
+    let (lcx, m) = (cx, c.mirror());
+    let cx = if m > 0.0 { m - cx } else { cx };
+    c.set_mirror(0.0);
     c.circle(cx, cy, radius, b.p.ink, 1.5);
     c.circle(cx, cy, radius - 26.0, b.p.rule, 1.0);
     for i in 0..72 {
@@ -336,6 +389,8 @@ fn qibla(b: &mut B, a: &App, w: f32, h: f32) {
     c.fill(R::new(kx - 9.0, ky - 9.0, 18.0, 18.0), b.p.now);
     c.fill(R::new(kx - 4.0, ky - 4.0, 8.0, 8.0), b.p.panel);
     c.disc(cx, cy, 5.0, b.p.ink);
+    c.set_mirror(m);
+    let cx = lcx;
 
     let rx = cx + radius + 80.0;
     let rw = (w - rx - 32.0).max(220.0);
@@ -366,8 +421,8 @@ fn place(b: &mut B, a: &mut App, w: f32, h: f32) {
     let list = R::new(col_l.x, list_top, col_l.w, h - list_top - 12.0);
     let loc = a.s.location.clone();
 
-    c.fill(EDIT, b.p.field);
-    c.stroke(EDIT, b.p.rule, 1.0);
+    c.round_fill(EDIT, RAD, b.p.field);
+    c.round_stroke(EDIT, RAD, b.p.rule, 1.0);
     // Left: results list with its own scroll.
     let mut rows: Vec<(Option<usize>, Option<usize>, bool)> = Vec::new(); // (city idx, world idx, header)
     let city_rows = a.ui.results.clone();
@@ -398,8 +453,8 @@ fn place(b: &mut B, a: &mut App, w: f32, h: f32) {
             let city = &CITIES[i];
             let sel = loc.morocco && loc.code == city.code;
             let hot = b.hit(r, Act::City(i));
-            if sel || hot { c.fill(r, if sel { b.p.panel } else { b.p.field }); }
-            if sel { c.fill(R::new(r.x, r.y + 6.0, 3.0, r.h - 12.0), b.p.now); }
+            if sel || hot { c.round_fill(r.inset(2.0), RAD, if sel { b.p.panel } else { mix(b.p.bg, b.p.accent, 0.07) }); }
+            if sel { c.round_fill(R::new(r.x + 4.0, r.y + 10.0, 3.0, r.h - 20.0), 1.5, b.p.now); }
             let primary = if b.rtl { city.ar } else { city.name };
             b.txt(primary, R::new(r.x + 12.0, r.y, r.w * 0.55, r.h), Ts::new(14.0).medium(), b.p.ink);
             c.text(city.region, R::new(r.x + r.w * 0.5, r.y, r.w * 0.5 - 8.0, r.h), Ts::new(11.0).right(), b.p.muted);
@@ -407,8 +462,8 @@ fn place(b: &mut B, a: &mut App, w: f32, h: f32) {
             let item = &a.ui.online[i];
             let sel = !loc.morocco && (loc.lat - item.lat).abs() < 0.01 && (loc.lon - item.lon).abs() < 0.01;
             let hot = b.hit(r, Act::World(i));
-            if sel || hot { c.fill(r, if sel { b.p.panel } else { b.p.field }); }
-            if sel { c.fill(R::new(r.x, r.y + 6.0, 3.0, r.h - 12.0), b.p.now); }
+            if sel || hot { c.round_fill(r.inset(2.0), RAD, if sel { b.p.panel } else { mix(b.p.bg, b.p.accent, 0.07) }); }
+            if sel { c.round_fill(R::new(r.x + 4.0, r.y + 10.0, 3.0, r.h - 20.0), 1.5, b.p.now); }
             b.txt(item.display(b.lang), R::new(r.x + 12.0, r.y, r.w * 0.55, r.h), Ts::new(14.0).medium(), b.p.ink);
             c.text(&item.country, R::new(r.x + r.w * 0.5, r.y, r.w * 0.5 - 8.0, r.h), Ts::new(11.0).right(), b.p.muted);
         }
@@ -444,25 +499,28 @@ fn place(b: &mut B, a: &mut App, w: f32, h: f32) {
             let r = R::new(rx, y, rw, 26.0);
             let sel = loc.method == m;
             let hot = b.hit(r, Act::Method(m));
-            if sel || hot { c.fill(r, if sel { b.p.panel } else { b.p.field }); }
-            if sel { c.fill(R::new(r.x, r.y + 4.0, 3.0, r.h - 8.0), b.p.now); }
+            if sel || hot { c.round_fill(r.inset(2.0), RAD, if sel { b.p.panel } else { mix(b.p.bg, b.p.accent, 0.07) }); }
+            if sel { c.round_fill(R::new(r.x + 4.0, r.y + 6.0, 3.0, r.h - 12.0), 1.5, b.p.now); }
             c.text(m.label(), R::new(r.x + 12.0, r.y, r.w - 12.0, r.h), Ts::new(13.0).medium(), if sel { b.p.ink } else { b.p.muted });
             y += 26.0;
         }
         y += 14.0;
     }
-    b.seg(R::new(rx, y, rw, 44.0), i18n::t(b.lang, K::AsrSchool), &[
+    let end = y + b.card(rx, y, rw, &[52.0]);
+    b.seg(R::new(rx, y, rw, 52.0), i18n::t(b.lang, K::AsrSchool), &[
         (i18n::t(b.lang, K::AsrStandard).to_string(), Act::Asr(false), !loc.asr_hanafi),
         (i18n::t(b.lang, K::AsrHanafi).to_string(), Act::Asr(true), loc.asr_hanafi),
     ]);
-    y += 52.0;
+    y = end + 26.0;
     b.section(rx, y, rw, i18n::t(b.lang, K::Offsets));
-    y += 30.0;
+    y += 24.0;
+    let _ = b.card(rx, y, rw, &[46.0; 6]);
     for (i, p) in Prayer::ALL.iter().enumerate() {
         let v = loc.offsets[i];
-        b.stepper(R::new(rx, y, rw, 34.0), i18n::prayer(b.lang, *p), &format!("{:+}", v), Act::Offset(i, -1), Act::Offset(i, 1));
-        y += 34.0;
+        b.stepper(R::new(rx, y, rw, 46.0), i18n::prayer(b.lang, *p), &format!("{:+}", v), Act::Offset(i, -1), Act::Offset(i, 1));
+        y += 46.0;
     }
+    y += 24.0;
     a.ui.content_h[2] = y - top_y;
     c.unclip();
     a.ui.scroll[2] = a.ui.scroll[2].clamp(0.0, (a.ui.content_h[2] - pane.h + 48.0).max(0.0));
@@ -504,8 +562,8 @@ fn picker(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
             }
         };
         let hot = b.hit(r, act);
-        if selected || hot { c.fill(r, if selected { b.p.panel } else { b.p.field }); }
-        if selected { c.fill(R::new(r.x, r.y + 8.0, 3.0, r.h - 16.0), b.p.now); }
+        if selected || hot { c.round_fill(r.inset(3.0), CARD_R, if selected { b.p.panel } else { mix(b.p.bg, b.p.accent, 0.07) }); }
+        if selected { c.round_fill(R::new(r.x + 6.0, r.y + 14.0, 3.0, r.h - 28.0), 1.5, b.p.now); }
         c.hline(r.x, r.right(), r.bottom() - 0.5, b.p.rule);
         match kind {
             Picker::Picture => {
@@ -550,14 +608,17 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
     let s = a.s.clone();
     let colw = (w - 64.0).min(720.0);
     let x = 32.0;
-    let mut y = MAST_H + 16.0 - a.ui.scroll[0];
+    let mut y = MAST_H + 18.0 - a.ui.scroll[0];
     let top = y;
     let c = b.c;
     c.clip(b.clip);
-    let rh = 46.0;
+    let rh = 52.0;
     let lg = b.lang;
+    // Each group: a title, then a card holding its rows.
+    let gap = 26.0;
 
-    b.section(x, y, colw, i18n::t(lg, K::Display)); y += 30.0;
+    b.section(x, y, colw, i18n::t(lg, K::Display)); y += 24.0;
+    let end = y + b.card(x, y, colw, &[rh, rh, rh]);
     b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Language), &[
         ("EN".into(), Act::Lang(Lang::En), s.lang == Lang::En),
         ("FR".into(), Act::Lang(Lang::Fr), s.lang == Lang::Fr),
@@ -573,61 +634,76 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
         (i18n::t(lg, K::ThemeLight).into(), Act::Theme(Theme::Light), s.theme == Theme::Light),
         (i18n::t(lg, K::ThemeDark).into(), Act::Theme(Theme::Dark), s.theme == Theme::Dark),
     ]); y += rh;
-    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Hour24), s.hour24, Act::Hour24); y += rh + 18.0;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Hour24), s.hour24, Act::Hour24);
+    y = end + gap;
 
-    b.section(x, y, colw, i18n::t(lg, K::Pill)); y += 30.0;
+    b.section(x, y, colw, i18n::t(lg, K::Pill)); y += 24.0;
+    let end = y + b.card(x, y, colw, &[rh, rh]);
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Pill), s.pill_enabled, Act::Pill); y += rh;
-    b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::PillShift), &format!("{} px", s.pill_offset), Act::PillShift(-8), Act::PillShift(8)); y += rh + 18.0;
+    b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::PillShift), &format!("{} px", s.pill_offset), Act::PillShift(-8), Act::PillShift(8));
+    y = end + gap;
 
-    b.section(x, y, colw, i18n::t(lg, K::Widget)); y += 30.0;
+    b.section(x, y, colw, i18n::t(lg, K::Widget)); y += 24.0;
+    let end = y + b.card(x, y, colw, &[rh, rh, rh]);
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Widget), s.widget_enabled, Act::Widget); y += rh;
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::WidgetLock), s.widget_locked, Act::WidgetLock); y += rh;
-    b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::WidgetOpacity), &format!("{}%", s.widget_opacity), Act::Opacity(-5), Act::Opacity(5)); y += rh + 18.0;
+    b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::WidgetOpacity), &format!("{}%", s.widget_opacity), Act::Opacity(-5), Act::Opacity(5));
+    y = end + gap;
 
-    b.section(x, y, colw, i18n::t(lg, K::Notifications)); y += 30.0;
+    b.section(x, y, colw, i18n::t(lg, K::Notifications)); y += 24.0;
+    let alerts_h = 88.0;
+    let end = y + b.card(x, y, colw, &[rh, rh, rh, alerts_h]);
     b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Sound), &[
         (i18n::t(lg, K::SoundMelodic).into(), Act::SoundMode(Sound::Melodic), s.sound == Sound::Melodic),
         (i18n::t(lg, K::SoundChime).into(), Act::SoundMode(Sound::Chime), s.sound == Sound::Chime),
         (i18n::t(lg, K::SoundCustom).into(), Act::SoundMode(Sound::Custom), s.sound == Sound::Custom),
         (i18n::t(lg, K::SoundSilent).into(), Act::SoundMode(Sound::Silent), s.sound == Sound::Silent),
     ]); y += rh;
-    let mut bx = x + colw - 8.0;
-    bx = b.button_auto(bx, y + 8.0, i18n::t(lg, K::Test), Act::TestSound, false);
+    let mut bx = x + colw - PAD;
+    bx = b.button_auto(bx, y + 11.0, i18n::t(lg, K::Test), Act::TestSound, false);
     if s.sound == Sound::Custom {
-        bx = b.button_auto(bx, y + 8.0, i18n::t(lg, K::Choose), Act::ChooseSound, false);
+        bx = b.button_auto(bx, y + 11.0, i18n::t(lg, K::Choose), Act::ChooseSound, false);
         let file = s.custom_sound.as_deref().map(|p| p.rsplit('\\').next().unwrap_or(p)).unwrap_or(i18n::t(lg, K::FileNone));
-        b.txt(file, R::new(x + 8.0, y, (bx - x - 16.0).max(40.0), 46.0), Ts::new(12.0), b.p.muted);
+        b.txt(file, R::new(x + PAD, y, (bx - x - PAD * 2.0).max(40.0), rh), Ts::new(12.0), b.p.muted);
     }
     y += rh;
     b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::Reminder), &format!("{}", s.reminder_min), Act::Reminder(-5), Act::Reminder(5)); y += rh;
-    b.txt(i18n::t(lg, K::Alerts), R::new(x + 8.0, y, 240.0, 40.0), Ts::new(14.0), b.p.ink);
-    let chip_w = (colw - 8.0) / 6.0;
+    b.txt(i18n::t(lg, K::Alerts), R::new(x + PAD, y + 6.0, 240.0, 30.0), Ts::new(14.0), b.p.ink);
+    let chips_w = colw - PAD * 2.0;
+    let chip_w = chips_w / 6.0;
     for (i, p) in Prayer::ALL.iter().enumerate() {
-        let r = R::new(x + i as f32 * chip_w, y + 38.0, chip_w - 6.0, 32.0);
+        let r = R::new(x + PAD + i as f32 * chip_w, y + 42.0, chip_w - 8.0, 32.0);
         let on = s.alerts[i];
         let hot = b.hit(r, Act::Alert(i));
-        c.fill(r, if on { b.p.accent } else if hot { b.p.field } else { b.p.panel });
-        c.stroke(r, if on { b.p.accent } else { b.p.rule }, 1.0);
-        b.txt(i18n::prayer(lg, *p), r, Ts::new(12.0).medium().center(), if on { b.p.on_accent } else { b.p.muted });
+        if on { c.round_fill(r, 16.0, b.p.accent); }
+        else {
+            c.round_fill(r, 16.0, if hot { mix(b.p.bg, b.p.accent, 0.12) } else { b.p.bg });
+            c.round_stroke(r, 16.0, if hot { b.p.accent } else { b.p.rule }, 1.0);
+        }
+        b.txt(i18n::prayer(lg, *p), r, Ts::new(12.0).medium().center(), if on { b.p.on_accent } else if hot { b.p.accent } else { b.p.muted });
     }
-    y += 70.0 + 18.0;
+    y = end + gap;
 
-    b.section(x, y, colw, i18n::t(lg, K::Appearance)); y += 30.0;
+    b.section(x, y, colw, i18n::t(lg, K::Appearance)); y += 24.0;
+    let end = y + b.card(x, y, colw, &[rh, rh, rh, rh, rh]);
     let def = i18n::t(lg, K::DefaultFont);
     let ar = if s.arabic_font.is_empty() { format!("{def} · Bouazzi Maghribi") } else { s.arabic_font.clone() };
     let la = if s.latin_font.is_empty() { format!("{def} · Sitka Banner") } else { s.latin_font.clone() };
     b.choice(R::new(x, y, colw, rh), i18n::t(lg, K::ArabicFont), &ar, Act::OpenPicker(Picker::Arabic)); y += rh;
     b.choice(R::new(x, y, colw, rh), i18n::t(lg, K::LatinFont), &la, Act::OpenPicker(Picker::Latin)); y += rh;
-    let _ = b.button_auto(x + colw - 8.0, y + 8.0, i18n::t(lg, K::LoadFont), Act::LoadFont, false); y += rh;
+    let _ = b.button_auto(x + colw - PAD, y + 11.0, i18n::t(lg, K::LoadFont), Act::LoadFont, false); y += rh;
     let pic_label = match s.picture.as_str() {
         "none" | "" => i18n::t(lg, K::NoPicture).to_string(),
         "daily" => i18n::t(lg, K::DailyPicture).to_string(),
         id => crate::pictures::PICS.iter().find(|p| p.id == id).map(|p| crate::pictures::name(p, lg).to_string()).unwrap_or_default(),
     };
     b.choice(R::new(x, y, colw, rh), i18n::t(lg, K::Picture), &pic_label, Act::OpenPicker(Picker::Picture)); y += rh;
-    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::PicLock), s.picture_on_lock, Act::PicLock); y += rh + 18.0;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::PicLock), s.picture_on_lock, Act::PicLock);
+    y = end + gap;
 
-    b.section(x, y, colw, i18n::t(lg, K::Reminders)); y += 30.0;
+    b.section(x, y, colw, i18n::t(lg, K::Reminders)); y += 24.0;
+    let n = if s.ramadan_mode { 7 } else { 5 };
+    let end = y + b.card(x, y, colw, &vec![rh; n]);
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::RamadanMode), s.ramadan_mode, Act::Ramadan); y += rh;
     if s.ramadan_mode {
         b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::ImsakMin), &format!("{}", s.imsak_min), Act::ImsakMin(-5), Act::ImsakMin(5)); y += rh;
@@ -636,24 +712,29 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::FridayRem), s.friday_reminders, Act::Friday); y += rh;
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::AdhkarRem), s.adhkar_reminders, Act::Adhkar); y += rh;
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::EventRem), s.event_reminders, Act::Events); y += rh;
-    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Hotkey), s.hotkey, Act::Hotkey); y += rh + 18.0;
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Hotkey), s.hotkey, Act::Hotkey);
+    y = end + gap;
 
-    b.section(x, y, colw, i18n::t(lg, K::LockScreen)); y += 30.0;
+    b.section(x, y, colw, i18n::t(lg, K::LockScreen)); y += 24.0;
+    let note_h = if a.ui.status.is_empty() { 50.0 } else { 78.0 };
+    let end = y + b.card(x, y, colw, &[rh, rh, rh, note_h]);
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::LockSync), s.lock_enabled, Act::LockToggle); y += rh;
     b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::CardSide), &[
         (i18n::t(lg, K::LockRight).into(), Act::LockPlace(LockPlace::Right), s.lock_place == LockPlace::Right),
         (i18n::t(lg, K::LockLeft).into(), Act::LockPlace(LockPlace::Left), s.lock_place == LockPlace::Left),
     ]); y += rh;
-    let mut bx = x + colw - 8.0;
-    bx = b.button_auto(bx, y + 8.0, i18n::t(lg, K::LockRestore), Act::LockRestore, false);
-    let _ = b.button_auto(bx, y + 8.0, i18n::t(lg, K::LockApply), Act::LockApply, true);
+    let mut bx = x + colw - PAD;
+    bx = b.button_auto(bx, y + 11.0, i18n::t(lg, K::LockRestore), Act::LockRestore, false);
+    let _ = b.button_auto(bx, y + 11.0, i18n::t(lg, K::LockApply), Act::LockApply, true);
     y += rh;
-    b.txt(i18n::t(lg, K::LockNote), R::new(x + 8.0, y, colw - 16.0, 36.0), Ts::new(12.0), b.p.muted); y += 34.0;
-    if !a.ui.status.is_empty() { let st = a.ui.status.clone(); b.txt(&st, R::new(x + 8.0, y, colw - 16.0, 24.0), Ts::new(12.0).medium(), b.p.accent); }
-    y += 36.0;
+    b.txt(i18n::t(lg, K::LockNote), R::new(x + PAD, y + 8.0, colw - PAD * 2.0, 34.0), Ts::new(12.0), b.p.muted);
+    if !a.ui.status.is_empty() { let st = a.ui.status.clone(); b.txt(&st, R::new(x + PAD, y + 42.0, colw - PAD * 2.0, 26.0), Ts::new(12.0).medium(), b.p.accent); }
+    y = end + gap;
 
-    b.section(x, y, colw, i18n::t(lg, K::Startup)); y += 30.0;
-    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Autostart), s.autostart, Act::Autostart); y += rh + 24.0;
+    b.section(x, y, colw, i18n::t(lg, K::Startup)); y += 24.0;
+    let end = y + b.card(x, y, colw, &[rh]);
+    b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Autostart), s.autostart, Act::Autostart);
+    y = end + 28.0;
 
     a.ui.content_h[0] = y - top;
     c.unclip();

@@ -55,9 +55,14 @@ pub fn band_photo(c: &Canvas, a: &App, r: R, p: &crate::pictures::Pic) {
     c.fill(r, sky(a));
     if c.photo(&crate::pictures::path(p), r, 1.0) { c.fill_a(r, sky(a), 0.6); }
     c.zellige(R::new(r.x + r.w * 0.52, r.y, r.w * 0.48, r.h), 46.0, BAND_INK, 0.05, 1.0);
+    // Two runs, each in its own direction: what and where at the start, the credit at the end.
     let rtl = a.s.lang.is_rtl();
-    let line = format!("{} · {}   {}", crate::pictures::name(p, a.s.lang), p.place, crate::pictures::credit(p));
-    c.text_a(&line, R::new(r.x + 24.0, r.bottom() - 20.0, r.w - 48.0, 16.0), Ts::new(10.0).right().rtl(rtl), BAND_INK, 0.75);
+    let what = format!("{} · {}", crate::pictures::name(p, a.s.lang), p.place);
+    let line = R::new(r.x + 24.0, r.bottom() - 22.0, r.w - 48.0, 18.0);
+    let credit = crate::pictures::credit(p);
+    let cw = measure(&credit, Ts::new(10.0));
+    c.text_a(&credit, line, Ts::new(10.0).right(), BAND_INK, 0.7);
+    c.text_a(&what, R::new(line.x, line.y, (line.w - cw - 14.0).max(0.0), line.h), Ts::new(11.0).medium().right().rtl(rtl), BAND_INK, 0.85);
 }
 
 /// The sun's path across the day: arc between sunrise and Maghrib, a shallow dip at
