@@ -7,6 +7,7 @@ use crate::model::{Lang, Prayer};
 type Table = &'static [(K, &'static str)];
 
 static ES: Table = &[
+    (Practice, "Práctica"), (Tasbih, "Tasbih"), (FreeCount, "Libre"), (Reset, "Reiniciar"), (PrayerLog, "Registro de oraciones"), (StreakDays, "días seguidos"), (PrayedToday, "hoy"), (TasbihHint, "Haz clic en el anillo o pulsa Espacio"), (MarkHint, "Haz clic en una oración en Hoy, o en un punto aquí, para marcarla"), (Done, "Completado"),
     (Next, "Próxima oración"), (Remaining, "Queda"), (Today, "Hoy"), (Month, "Mes"), (Qibla, "Qibla"), (Place, "Lugar"),
     (Settings, "Ajustes"), (OpenStudio, "Abrir 3ibada"), (Quit, "Salir"), (Close, "Cerrar"),
     (SrcHabous, "Ministerio de Habices · oficial"), (SrcAlAdhan, "AlAdhan · mundial"), (SrcOffline, "Cálculo astronómico sin conexión"),
@@ -36,6 +37,7 @@ static ES: Table = &[
 ];
 
 static DE: Table = &[
+    (Practice, "Andacht"), (Tasbih, "Tasbih"), (FreeCount, "Frei"), (Reset, "Zurücksetzen"), (PrayerLog, "Gebetsprotokoll"), (StreakDays, "Tage in Folge"), (PrayedToday, "heute gebetet"), (TasbihHint, "Ring anklicken oder Leertaste drücken"), (MarkHint, "Klicke auf ein Gebet unter Heute oder auf einen Punkt hier, um es abzuhaken"), (Done, "Fertig"),
     (Next, "Nächstes Gebet"), (Remaining, "Verbleibend"), (Today, "Heute"), (Month, "Monat"), (Qibla, "Qibla"), (Place, "Ort"),
     (Settings, "Einstellungen"), (OpenStudio, "3ibada öffnen"), (Quit, "Beenden"), (Close, "Schließen"),
     (SrcHabous, "Habous-Ministerium · offiziell"), (SrcAlAdhan, "AlAdhan · weltweit"), (SrcOffline, "Astronomische Berechnung offline"),
@@ -65,6 +67,7 @@ static DE: Table = &[
 ];
 
 static NL: Table = &[
+    (Practice, "Praktijk"), (Tasbih, "Tasbih"), (FreeCount, "Vrij"), (Reset, "Opnieuw"), (PrayerLog, "Gebedslogboek"), (StreakDays, "dagen op rij"), (PrayedToday, "vandaag gebeden"), (TasbihHint, "Klik op de ring of druk op Spatie"), (MarkHint, "Klik op een gebed bij Vandaag, of op een stip hier, om het af te vinken"), (Done, "Klaar"),
     (Next, "Volgend gebed"), (Remaining, "Resterend"), (Today, "Vandaag"), (Month, "Maand"), (Qibla, "Qibla"), (Place, "Plaats"),
     (Settings, "Instellingen"), (OpenStudio, "3ibada openen"), (Quit, "Afsluiten"), (Close, "Sluiten"),
     (SrcHabous, "Ministerie van Habous · officieel"), (SrcAlAdhan, "AlAdhan · wereldwijd"), (SrcOffline, "Astronomische berekening offline"),
@@ -94,6 +97,7 @@ static NL: Table = &[
 ];
 
 static TR: Table = &[
+    (Practice, "İbadetlerim"), (Tasbih, "Tesbih"), (FreeCount, "Serbest"), (Reset, "Sıfırla"), (PrayerLog, "Namaz kaydı"), (StreakDays, "gün üst üste"), (PrayedToday, "bugün kılındı"), (TasbihHint, "Halkaya tıklayın veya Boşluk tuşuna basın"), (MarkHint, "İşaretlemek için Bugün sekmesindeki bir namaza veya buradaki bir noktaya tıklayın"), (Done, "Tamamlandı"),
     (Next, "Sıradaki namaz"), (Remaining, "Kalan"), (Today, "Bugün"), (Month, "Ay"), (Qibla, "Kıble"), (Place, "Konum"),
     (Settings, "Ayarlar"), (OpenStudio, "3ibada'yı aç"), (Quit, "Çık"), (Close, "Kapat"),
     (SrcHabous, "Habous Bakanlığı · resmî"), (SrcAlAdhan, "AlAdhan · dünya geneli"), (SrcOffline, "Çevrimdışı astronomik hesap"),
@@ -123,6 +127,7 @@ static TR: Table = &[
 ];
 
 static ID: Table = &[
+    (Practice, "Ibadahku"), (Tasbih, "Tasbih"), (FreeCount, "Bebas"), (Reset, "Ulang"), (PrayerLog, "Catatan salat"), (StreakDays, "hari berturut-turut"), (PrayedToday, "hari ini"), (TasbihHint, "Klik cincin atau tekan Spasi"), (MarkHint, "Klik salat di Hari ini, atau titik di sini, untuk menandainya"), (Done, "Selesai"),
     (Next, "Salat berikutnya"), (Remaining, "Tersisa"), (Today, "Hari ini"), (Month, "Bulan"), (Qibla, "Kiblat"), (Place, "Lokasi"),
     (Settings, "Pengaturan"), (OpenStudio, "Buka 3ibada"), (Quit, "Keluar"), (Close, "Tutup"),
     (SrcHabous, "Kementerian Habous · resmi"), (SrcAlAdhan, "AlAdhan · seluruh dunia"), (SrcOffline, "Perhitungan astronomis luring"),

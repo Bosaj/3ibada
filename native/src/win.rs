@@ -175,6 +175,22 @@ pub fn work_area() -> RECT {
     r
 }
 
+/// Windows' "Animation effects" switch (Settings > Accessibility > Visual effects).
+/// Read once a second at most: it is asked on every animated frame.
+pub fn animations_enabled() -> bool {
+    thread_local! { static CACHE: std::cell::Cell<(u64, bool)> = const { std::cell::Cell::new((0, true)) }; }
+    let now = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() };
+    CACHE.with(|c| {
+        let (at, v) = c.get();
+        if at != 0 && now - at < 1000 { return v; }
+        let mut on = windows::core::BOOL(1);
+        unsafe { let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)); }
+        let v = on.as_bool();
+        c.set((now, v));
+        v
+    })
+}
+
 /// True when a foreground window covers its whole monitor (game, video, presentation).
 pub fn foreground_is_fullscreen(ignore: &[HWND]) -> bool {
     unsafe {

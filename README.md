@@ -1,3 +1,5 @@
+<img src="docs/logo-plate.svg" width="72" alt="3ibada logo: a Moroccan gate with a lamp hanging in its arch" align="right">
+
 # 3ibada (عبادة)
 
 **Download page:** <https://bosaj.github.io/3ibada/> (direct download of the latest release, with install steps)
@@ -8,7 +10,7 @@ Next prayer time on your Windows taskbar. One small native program, written in R
 
 | | |
 |---|---|
-| Size | about 0.6 MB, a single `3ibada.exe` |
+| Size | about 0.9 MB, a single `3ibada.exe` |
 | Idle memory | about 14 MB working set (5.5 MB private) |
 | Idle CPU | 0 ms over 30 s, measured |
 | Data | Ministry of Habous timetable for 190 Moroccan cities, AlAdhan for the world, offline engine as backup |
@@ -17,11 +19,14 @@ Next prayer time on your Windows taskbar. One small native program, written in R
 
 The design follows the sky: the top band takes the colour of the current prayer period, with a zellige star pattern and the sun's path across the day. Arabic is set in a Maghribi-style script; one saffron marker shows the next prayer.
 
+The mark is a *mishkat*, the niche for a lamp in the Verse of Light (24:35): a Moroccan pointed horseshoe arch inside its alfiz frame, with the light hanging where a mihrab lamp hangs. It is drawn from one geometry ([native/src/logo.rs](native/src/logo.rs)) for the window, the tray, the exe icon, the Store tiles and [docs/logo.svg](docs/logo.svg). No crescent, dome or minaret.
+
 ## Screenshots
 
 | | |
 |---|---|
-| ![Today in Arabic, Maghribi script](docs/screenshots/today-ar-light.png) | ![Month with Hijri dates and events](docs/screenshots/month-en-light.png) |
+| ![Practice: tasbih counter and prayer log](docs/screenshots/practice-en-dark.png) | ![Practice in Arabic, light theme](docs/screenshots/practice-ar-light.png) |
+| ![Today in Arabic, Maghribi script](docs/screenshots/today-ar-dark.png) | ![Month with Hijri dates, events and the prayer log](docs/screenshots/month-en-light.png) |
 | ![Qibla compass](docs/screenshots/qibla-en-dark.png) | ![Settings](docs/screenshots/settings-en-dark.png) |
 | ![Today in Spanish](docs/screenshots/today-es-light.png) | ![Place search in French](docs/screenshots/place-fr-light.png) |
 
@@ -34,7 +39,10 @@ The design follows the sky: the top band takes the colour of the current prayer 
 - **Taskbar pill** beside the tray: next prayer, time, time left, progress line. Click for the flyout, Shift + drag to move.
 - **Flyout** with all six times and the Hijri date.
 - **Desktop widget**, pinnable, adjustable opacity.
-- **Studio**: Today, Month (with CSV export), Qibla compass, Place search, Settings.
+- **Studio**: Today, Practice, Month (with CSV export), Qibla compass, Place search, Settings.
+- **Prayer log**: click a prayer on Today once its time has come to mark it prayed. Practice shows the last seven days, today's count and your streak of complete days; Month shows five dots per day. Stored only on your PC, in `log.json`.
+- **Tasbih**: the after-prayer 33 · 33 · 34 sequence (SubhanAllah, Alhamdulillah, Allahu Akbar) or a free count in rounds of 33. Click the ring or press Space.
+- **Motion**: tabs fade and settle in, the tab underline glides, switches slide, hover colours ease, marks pop, and the light rises in the logo when the window opens. Frames are drawn only while something moves, so idle CPU stays at 0; with Windows animation effects turned off, everything snaps.
 - **Lock screen card**, drawn mid-screen at the side so it never covers the Windows 11 weather widget or status icons. Original picture is backed up and restorable.
 - **Alerts**: banner and adhan sound at the prayer time, silent reminder before it.
 - **Ramadan mode**: suhoor and imsak reminders, iftar alert, imsak/iftar strip on Today.
@@ -42,7 +50,7 @@ The design follows the sky: the top band takes the colour of the current prayer 
 - **Friday and adhkar**: Surat al-Kahf and Jumu'a reminders, optional morning and evening adhkar.
 - **Your fonts**: pick any installed font for Arabic and for Latin names, or load a .ttf/.otf file; every font is previewed in its own face.
 - **Pictures**: a header photo of a great mosque (the Kaaba, the Prophet's Mosque, al-Aqsa, Hassan II, Koutoubia, Kairouan, Sultan Ahmed, Sheikh Zayed, Badshahi, the Alhambra, Córdoba), one per day or one you choose, optionally on the lock screen too. Photos come from Wikimedia Commons under open licences, are downloaded on demand and credited in the app.
-- **Keyboard**: Win+Alt+P opens the flyout from anywhere; in the Studio 1-5, Ctrl+Tab, arrows, Esc.
+- **Keyboard**: Win+Alt+P opens the flyout from anywhere; in the Studio 1-6, Ctrl+Tab, arrows, Esc, and Space to count on Practice.
 
 ## Microsoft Store (MSIX)
 

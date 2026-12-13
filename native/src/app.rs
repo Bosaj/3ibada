@@ -25,12 +25,14 @@ pub const T_TICK: usize = 1;
 pub const T_RETRY: usize = 2;
 pub const T_BANNER: usize = 3;
 pub const T_LAYOUT: usize = 4;
+/// Studio frame timer: runs only while an animation is moving.
+pub const T_ANIM: usize = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tab { Today, Month, Qibla, Place, Settings }
+pub enum Tab { Today, Practice, Month, Qibla, Place, Settings }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [Tab::Today, Tab::Month, Tab::Qibla, Tab::Place, Tab::Settings];
+    pub const ALL: [Tab; 6] = [Tab::Today, Tab::Practice, Tab::Month, Tab::Qibla, Tab::Place, Tab::Settings];
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -78,6 +80,14 @@ pub enum Act {
     PickPicture(i32),
     LoadFont,
     PicLock,
+    /// Mark or unmark one of today's prayers in the log.
+    Mark(Prayer),
+    /// Mark or unmark a prayer on a given day (day number, index in OBLIGATORY).
+    MarkDay(i64, u8),
+    Count,
+    CountReset,
+    /// true: 33 · 33 · 34 after-prayer sequence; false: free count in rounds of 33.
+    TasbihSeq(bool),
 }
 
 #[derive(Clone, Copy)]
@@ -99,6 +109,8 @@ pub struct Ui {
     pub picker: Option<Picker>,
     pub font_list: Vec<String>,
     pub picker_scroll: f32,
+    pub tasbih: u32,
+    pub tasbih_seq: bool,
 }
 
 pub struct Banner { pub title: String, pub minute: u16, pub sub: String }
@@ -124,6 +136,7 @@ pub struct App {
     pub pc_offset: Option<i32>,
     pub first_run: bool,
     pub last_lock: Option<(Date, Prayer)>,
+    pub log: crate::log::Log,
 }
 
 thread_local! { static APP: RefCell<Option<App>> = const { RefCell::new(None) }; }
@@ -152,9 +165,9 @@ pub fn init(first_run: bool) {
         last_minute: now.abs() / 60,
         ui: Ui {
             tab: Tab::Today, hits: Vec::new(), hover: None, scroll: [0.0; 3], content_h: [0.0; 3], query: String::new(),
-            results: (0..crate::cities::CITIES.len()).collect(), online: Vec::new(), month, status: String::new(), edit: HWND::default(), picker: None, font_list: Vec::new(), picker_scroll: 0.0,
+            results: (0..crate::cities::CITIES.len()).collect(), online: Vec::new(), month, status: String::new(), edit: HWND::default(), picker: None, font_list: Vec::new(), picker_scroll: 0.0, tasbih: 0, tasbih_seq: true,
         },
-        pc_offset, first_run, last_lock: None,
+        pc_offset, first_run, last_lock: None, log: crate::log::Log::load(),
     };
     APP.with(|a| *a.borrow_mut() = Some(app));
 }

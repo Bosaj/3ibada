@@ -9,7 +9,7 @@ use crate::i18n::{self, K};
 use crate::model::*;
 use crate::time::{fmt_hm, Date};
 
-pub const MIN_W: i32 = 880;
+pub const MIN_W: i32 = 960;
 pub const MIN_H: i32 = 600;
 pub const MAST_H: f32 = 64.0;
 /// Height of the sky band on the Today tab (masthead included).
@@ -52,24 +52,33 @@ impl<'a, 'b> B<'a, 'b> {
         self.c.text(s, r, ts.rtl(self.rtl && ts.font == Font::Body && arabic), c);
     }
 
-    /// Soft tint behind a hovered row.
-    fn hover_bg(&self, row: R) { self.c.round_fill(row.inset(4.0), RAD, mix(self.p.panel, self.p.accent, 0.07)); }
+    /// Hover as an eased 0..1 amount, keyed by where the control sits, so colours
+    /// blend in and out instead of snapping.
+    fn ease_hot(&self, tag: &str, r: R, hot: bool) -> f32 {
+        crate::anim::to(crate::anim::key((tag, r.x as i32, r.y as i32, r.w as i32)), if hot { 1.0 } else { 0.0 }, 140.0)
+    }
 
-    /// Background of an inset control (segmented group, stepper, value field).
-    fn well(&self, r: R, hot: bool) {
+    /// Soft tint behind a hovered row, faded by t.
+    fn hover_bg(&self, row: R, t: f32) {
+        if t > 0.01 { self.c.round_fill_a(row.inset(4.0), RAD, mix(self.p.panel, self.p.accent, 0.07), t); }
+    }
+
+    /// Background of an inset control (segmented group, stepper, value field); t is hover.
+    fn well(&self, r: R, t: f32) {
         self.c.round_fill(r, RAD, self.p.bg);
-        self.c.round_stroke(r, RAD, if hot { self.p.accent } else { self.p.rule }, 1.0);
+        self.c.round_stroke(r, RAD, mix(self.p.rule, self.p.accent, t), 1.0);
     }
 
     fn button(&mut self, r: R, label: &str, act: Act, primary: bool) {
         let hot = self.hit(r, act);
+        let t = self.ease_hot("btn", r, hot);
         let ink = if primary {
-            self.c.round_fill(r, RAD, if hot { mix(self.p.accent, self.p.ink, 0.16) } else { self.p.accent });
+            self.c.round_fill(r, RAD, mix(self.p.accent, self.p.ink, 0.16 * t));
             self.p.on_accent
         } else {
-            self.c.round_fill(r, RAD, if hot { mix(self.p.panel, self.p.accent, 0.10) } else { self.p.panel });
-            self.c.round_stroke(r, RAD, if hot { self.p.accent } else { self.p.rule }, 1.0);
-            if hot { self.p.accent } else { self.p.ink }
+            self.c.round_fill(r, RAD, mix(self.p.panel, self.p.accent, 0.10 * t));
+            self.c.round_stroke(r, RAD, mix(self.p.rule, self.p.accent, t), 1.0);
+            mix(self.p.ink, self.p.accent, t)
         };
         self.txt(label, r, Ts::new(13.0).medium().center(), ink);
     }
@@ -96,14 +105,17 @@ impl<'a, 'b> B<'a, 'b> {
 
     fn toggle(&mut self, row: R, label: &str, on: bool, act: Act) {
         let hot = self.hit(row, act);
-        if hot { self.hover_bg(row); }
+        let th = self.ease_hot("row", row, hot);
+        self.hover_bg(row, th);
         self.txt(label, R::new(row.x + PAD, row.y, row.w - 100.0, row.h), Ts::new(14.0), self.p.ink);
         let (w, h) = (42.0, 24.0);
         let r = R::new(row.right() - w - PAD, row.y + (row.h - h) / 2.0, w, h);
-        let track = if on { self.p.accent } else { mix(self.p.rule, self.p.muted, 0.35) };
-        self.c.round_fill(r, h / 2.0, if hot && !on { mix(track, self.p.accent, 0.3) } else { track });
-        let kx = if on { r.right() - h / 2.0 } else { r.x + h / 2.0 };
-        self.c.disc(kx, r.y + h / 2.0, h / 2.0 - 3.0, if on { self.p.on_accent } else { self.p.panel });
+        // The knob slides and the track fills with the accent as the switch turns on.
+        let t = crate::anim::to(crate::anim::key(("toggle", label)), if on { 1.0 } else { 0.0 }, 200.0);
+        let off = mix(self.p.rule, self.p.muted, 0.35);
+        self.c.round_fill(r, h / 2.0, mix(mix(off, self.p.accent, 0.3 * th), self.p.accent, t));
+        let kx = r.x + h / 2.0 + (r.w - h) * t;
+        self.c.disc(kx, r.y + h / 2.0, h / 2.0 - 3.0, mix(self.p.panel, self.p.on_accent, t));
     }
 
     fn seg(&mut self, row: R, label: &str, items: &[(String, Act, bool)]) {
@@ -111,14 +123,16 @@ impl<'a, 'b> B<'a, 'b> {
         let widths: Vec<f32> = items.iter().map(|(s, _, _)| (measure(s, Ts::new(12.5).medium()) + 24.0).max(52.0)).collect();
         let total: f32 = widths.iter().sum::<f32>() + 6.0;
         let group = R::new(row.right() - total - PAD + 4.0, row.y + (row.h - 36.0) / 2.0, total, 36.0);
-        self.well(group, false);
+        self.well(group, 0.0);
         let mut x = group.x + 3.0;
-        for ((s, act, sel), w) in items.iter().zip(widths) {
+        for (i, ((s, act, sel), w)) in items.iter().zip(widths).enumerate() {
             let r = R::new(x, group.y + 3.0, w, 30.0);
             let hot = self.hit(r, *act);
-            if *sel { self.c.round_fill(r, RAD - 2.0, self.p.accent); }
-            else if hot { self.c.round_fill(r, RAD - 2.0, mix(self.p.bg, self.p.accent, 0.12)); }
-            self.txt(s, r, Ts::new(12.5).medium().center(), if *sel { self.p.on_accent } else if hot { self.p.accent } else { self.p.ink });
+            let th = self.ease_hot("seg", r, hot);
+            let t = crate::anim::to(crate::anim::key(("seg", label, i)), if *sel { 1.0 } else { 0.0 }, 180.0);
+            if th > 0.01 && t < 0.99 { self.c.round_fill_a(r, RAD - 2.0, mix(self.p.bg, self.p.accent, 0.12), th * (1.0 - t)); }
+            if t > 0.01 { self.c.round_fill_a(r, RAD - 2.0, self.p.accent, t); }
+            self.txt(s, r, Ts::new(12.5).medium().center(), mix(mix(self.p.ink, self.p.accent, th), self.p.on_accent, t));
             x += w;
         }
     }
@@ -128,14 +142,15 @@ impl<'a, 'b> B<'a, 'b> {
         // One rounded group: [−] value [+], 36 dip tall for comfortable targets.
         let y = row.y + (row.h - 36.0) / 2.0;
         let group = R::new(row.right() - PAD - 136.0, y, 136.0, 36.0);
-        self.well(group, false);
+        self.well(group, 0.0);
         let minus_r = R::new(group.x, y, 38.0, 36.0);
         let plus_r = R::new(group.right() - 38.0, y, 38.0, 36.0);
         let val_r = R::new(minus_r.right(), y, group.w - 76.0, 36.0);
         for (r, sym, act) in [(minus_r, "−", minus), (plus_r, "+", plus)] {
             let hot = self.hit(r, act);
-            if hot { self.c.round_fill(r.inset(3.0), RAD - 2.0, mix(self.p.bg, self.p.accent, 0.14)); }
-            self.txt(sym, r, Ts::new(17.0).center(), if hot { self.p.accent } else { self.p.ink });
+            let t = self.ease_hot("step", r, hot);
+            if t > 0.01 { self.c.round_fill_a(r.inset(3.0), RAD - 2.0, mix(self.p.bg, self.p.accent, 0.14), t); }
+            self.txt(sym, r, Ts::new(17.0).center(), mix(self.p.ink, self.p.accent, t));
         }
         self.c.line(minus_r.right(), y + 8.0, minus_r.right(), y + 28.0, self.p.rule, 1.0);
         self.c.line(plus_r.x, y + 8.0, plus_r.x, y + 28.0, self.p.rule, 1.0);
@@ -145,13 +160,14 @@ impl<'a, 'b> B<'a, 'b> {
     /// Label at the start, current value in a field at the end; the whole row opens a picker.
     fn choice(&mut self, row: R, label: &str, value: &str, act: Act) {
         let hot = self.hit(row, act);
-        if hot { self.hover_bg(row); }
+        let th = self.ease_hot("row", row, hot);
+        self.hover_bg(row, th);
         self.txt(label, R::new(row.x + PAD, row.y, row.w * 0.4, row.h), Ts::new(14.0), self.p.ink);
         let f = R::new(row.right() - PAD - 320.0, row.y + (row.h - 36.0) / 2.0, 320.0, 36.0);
-        self.well(f, hot);
+        self.well(f, th);
         self.txt(value, R::new(f.x + 14.0, f.y, f.w - 44.0, f.h), Ts::new(13.0).medium(), self.p.ink);
         // The chevron points forward in the reading direction.
-        self.txt(if self.rtl { "‹" } else { "›" }, R::new(f.right() - 30.0, f.y, 20.0, f.h - 3.0), Ts::new(20.0).center(), if hot { self.p.accent } else { self.p.muted });
+        self.txt(if self.rtl { "‹" } else { "›" }, R::new(f.right() - 30.0, f.y, 20.0, f.h - 3.0), Ts::new(20.0).center(), mix(self.p.muted, self.p.accent, th));
     }
 
     fn section(&self, x: f32, y: f32, w: f32, title: &str) {
@@ -160,6 +176,7 @@ impl<'a, 'b> B<'a, 'b> {
 }
 
 pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
+    crate::anim::begin_frame();
     let lang = a.s.lang;
     let mut b = B { c, p: pal(a.dark), lang, rtl: lang.is_rtl(), hits: Vec::new(), hover: a.ui.hover, clip: R::new(0.0, MAST_H, w, h - MAST_H) };
     c.clear(b.p.bg);
@@ -173,13 +190,19 @@ pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
         Some(p) if tab == Tab::Today => crate::views::band_photo(c, a, R::new(0.0, 0.0, w, band_h), p),
         _ => crate::views::band(c, a, R::new(0.0, 0.0, w, band_h), R::new(w * 0.52, 0.0, w * 0.48, band_h)),
     }
+    // A new tab fades in while settling 12 dips upward.
+    let enter = crate::anim::pulse(crate::anim::key("tab"), 0.0);
+    let layer = if enter < 1.0 { c.offset_y(12.0 * (1.0 - enter)); c.push_fade(enter) } else { None };
     match tab {
         Tab::Today => today(&mut b, a, w, h),
+        Tab::Practice => practice(&mut b, a, w, h),
         Tab::Month => month(&mut b, a, w, h),
         Tab::Qibla => qibla(&mut b, a, w, h),
         Tab::Place => place(&mut b, a, w, h),
         Tab::Settings => settings(&mut b, a, w, h),
     }
+    if layer.is_some() { c.pop_fade(); }
+    c.offset_y(0.0);
     masthead(&mut b, a, w);
     if let Some(kind) = a.ui.picker { picker(&mut b, a, w, h, kind); }
     c.set_mirror(0.0);
@@ -189,29 +212,34 @@ pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
 fn masthead(b: &mut B, a: &App, w: f32) {
     use crate::views::{BAND_INK, SAFFRON};
     let c = b.c;
-    // Mark: khatam outline with the centre point, then the bilingual wordmark.
-    c.khatam_outline(40.0, MAST_H / 2.0, 14.0, SAFFRON, 1.0, 2.0);
-    c.disc(40.0, MAST_H / 2.0, 3.0, SAFFRON);
+    // Mark: the mishkat gate, its light rising each time the window opens; then the wordmark.
+    let light = crate::anim::pulse(crate::anim::key("open"), 120.0);
+    crate::logo::draw(c, 14.0, 10.0, 44.0, SAFFRON, light);
     c.text("3ibada", R::new(64.0, 0.0, 90.0, MAST_H), Ts::new(25.0).bold().serif(), BAND_INK);
     c.text_a("عبادة", R::new(136.0, -6.0, 60.0, MAST_H), Ts::new(28.0).callig().center().rtl(true), BAND_INK, 0.85);
     b.clip = R::new(0.0, 0.0, w, MAST_H);
-    let mut x = 236.0;
-    for t in Tab::ALL {
-        let label = match t { Tab::Today => K::Today, Tab::Month => K::Month, Tab::Qibla => K::Qibla, Tab::Place => K::Place, Tab::Settings => K::Settings };
+    let mut x = 228.0;
+    let mut under = (0.0, 0.0);
+    for (i, t) in Tab::ALL.into_iter().enumerate() {
+        let label = match t { Tab::Today => K::Today, Tab::Practice => K::Practice, Tab::Month => K::Month, Tab::Qibla => K::Qibla, Tab::Place => K::Place, Tab::Settings => K::Settings };
         let s = i18n::t(b.lang, label);
-        let tw = measure(s, Ts::new(14.0).medium()) + 28.0;
+        let tw = measure(s, Ts::new(14.0).medium()) + 26.0;
         let r = R::new(x, 0.0, tw, MAST_H);
         let hot = b.hit(r, Act::Tab(t));
         let active = a.ui.tab == t;
-        let alpha = if active { 1.0 } else if hot { 0.95 } else { 0.62 };
+        let alpha = crate::anim::to(crate::anim::key(("tab", i)), if active { 1.0 } else if hot { 0.95 } else { 0.62 }, 160.0);
         c.text_a(s, r, Ts::new(14.0).medium().center().rtl(b.rtl), BAND_INK, alpha);
-        if active { c.round_fill(R::new(x + 14.0, MAST_H - 5.0, tw - 28.0, 3.0), 1.5, SAFFRON); }
+        if active { under = (x + 13.0, tw - 26.0); }
         x += tw;
     }
+    // The saffron underline glides from the old tab to the new one.
+    let ux = crate::anim::to(crate::anim::key("under-x"), under.0, 260.0);
+    let uw = crate::anim::to(crate::anim::key("under-w"), under.1, 260.0);
+    c.round_fill(R::new(ux, MAST_H - 5.0, uw, 3.0), 1.5, SAFFRON);
     let city = a.s.location.display(b.lang);
     let sub = a.today.hijri.format(b.lang);
-    c.text(city, R::new(w - 260.0, 10.0, 228.0, 24.0), Ts::new(13.0).bold().right().rtl(b.rtl), BAND_INK);
-    c.text_a(&sub, R::new(w - 260.0, 32.0, 228.0, 20.0), Ts::new(11.5).right().rtl(b.rtl), BAND_INK, 0.72);
+    c.text(city, R::new(w - 232.0, 10.0, 200.0, 24.0), Ts::new(13.0).bold().right().rtl(b.rtl), BAND_INK);
+    c.text_a(&sub, R::new(w - 232.0, 32.0, 200.0, 20.0), Ts::new(11.5).right().rtl(b.rtl), BAND_INK, 0.72);
 }
 
 // ---- Today ------------------------------------------------------------------------------
@@ -232,7 +260,8 @@ fn today(b: &mut B, a: &App, w: f32, h: f32) {
     c.text_a(&i18n::remaining_phrase(b.lang, a.snap.remaining), R::new(lx, top + 156.0, lw, 20.0), Ts::new(13.0).rtl(rtl), BAND_INK, 0.75);
     let bar = R::new(lx, top + 190.0, lw, 3.0);
     c.fill_a(bar, BAND_INK, 0.25);
-    c.fill(R::new(bar.x, bar.y, bar.w * a.snap.progress as f32, 3.0), SAFFRON);
+    let grow = crate::anim::pulse(crate::anim::key("tab"), 60.0);
+    c.fill(R::new(bar.x, bar.y, bar.w * a.snap.progress as f32 * grow, 3.0), SAFFRON);
     crate::views::day_arc(c, a, R::new(w * 0.52, MAST_H + 26.0, w * 0.48 - 40.0, 190.0));
 
     // Six tiles under the band.
@@ -241,17 +270,34 @@ fn today(b: &mut B, a: &App, w: f32, h: f32) {
     let tw = (w - 64.0 - 5.0 * gap) / 6.0;
     let th = 96.0;
     let now_min = (a.now.secs / 60) as u16;
+    let day = a.now.date.days();
     for (i, p) in Prayer::ALL.iter().enumerate() {
-        let r = R::new(32.0 + i as f32 * (tw + gap), ty, tw, th);
+        let enter = crate::anim::pulse(crate::anim::key("tab"), 40.0 * i as f32);
+        let r = R::new(32.0 + i as f32 * (tw + gap), ty + 10.0 * (1.0 - enter), tw, th);
+        // A prayer whose time has come can be marked as prayed by clicking its tile.
+        let idx = crate::log::index(*p).filter(|_| a.today.time(*p) <= now_min);
+        let hot = match idx { Some(_) => b.hit(r, Act::Mark(*p)), None => false };
+        let tile_hot = crate::anim::to(crate::anim::key(("tile", i)), if hot { 1.0 } else { 0.0 }, 140.0);
         // After Isha the next prayer is tomorrow's Fajr: highlight it with its own time.
         let is_next = a.snap.next == *p;
         let t = if is_next { a.snap.next_minute } else { a.today.time(*p) };
         let dim = *p == Prayer::Chorouq || (!is_next && t <= now_min);
-        c.round_fill(r, CARD_R, b.p.panel);
-        c.round_stroke(r, CARD_R, if is_next { b.p.now } else { b.p.rule }, if is_next { 1.5 } else { 1.0 });
+        c.round_fill(r, CARD_R, mix(b.p.panel, b.p.accent, 0.06 * tile_hot));
+        c.round_stroke(r, CARD_R, if is_next { b.p.now } else { mix(b.p.rule, b.p.accent, 0.6 * tile_hot) }, if is_next { 1.5 } else { 1.0 });
         if is_next { c.round_fill(R::new(r.x + 14.0, r.y + 10.0, 22.0, 4.0), 2.0, b.p.now); }
+        if let Some(k) = idx {
+            let (bx, by) = (r.right() - 22.0, r.y + 22.0);
+            if a.log.is(day, k) {
+                let pop = crate::anim::pulse(crate::anim::key(("mark", day, k)), 0.0);
+                let rad = 9.5 * (0.55 + 0.45 * pop);
+                c.disc(bx, by, rad, b.p.accent);
+                check(c, bx, by, rad / 9.5, b.p.on_accent);
+            } else {
+                c.circle(bx, by, 9.0, mix(b.p.rule, b.p.accent, 0.3 + 0.7 * tile_hot), 1.5);
+            }
+        }
         let ink = if dim { b.p.muted } else { b.p.ink };
-        c.text(i18n::prayer(b.lang, *p), R::new(r.x + 14.0, r.y + 16.0, r.w - 28.0, 28.0), name_ts(16.0, rtl), ink);
+        c.text(i18n::prayer(b.lang, *p), R::new(r.x + 14.0, r.y + 16.0, r.w - 46.0, 28.0), name_ts(16.0, rtl), ink);
         let tts = if is_next { Ts::new(30.0).display().bold() } else { Ts::new(28.0).display().medium() };
         c.text(&fmt_hm(t, a.s.hour24), R::new(r.x + 14.0, r.y + 48.0, r.w - 28.0, 40.0), tts, if is_next { b.p.accent } else { ink });
     }
@@ -333,6 +379,7 @@ fn month(b: &mut B, a: &mut App, w: f32, h: f32) {
     let max_scroll = (total - body.h + 12.0).max(0.0);
     a.ui.scroll[0] = a.ui.scroll[0].clamp(0.0, max_scroll);
     c.clip(body);
+    let logging = !a.log.days.is_empty();
     for (i, d) in days.iter().enumerate() {
         let ry = body.y + i as f32 * row_h - a.ui.scroll[0];
         if ry + row_h < body.y || ry > body.bottom() { continue; }
@@ -342,6 +389,13 @@ fn month(b: &mut B, a: &mut App, w: f32, h: f32) {
         let label = format!("{} {}", i18n::weekday(b.lang, d.date.weekday()), d.date.d);
         let weekend = d.date.weekday() == 4; // Friday
         b.txt(&label, R::new(table_x + 12.0, ry, date_w, row_h), Ts::new(13.0).medium(), if weekend { b.p.accent } else { b.p.ink });
+        let dd = d.date.days();
+        if logging && dd <= a.now.date.days() {
+            for k in 0..5 {
+                let dx = table_x + date_w - 38.0 + k as f32 * 7.0;
+                if a.log.is(dd, k) { c.disc(dx, ry + row_h / 2.0, 2.5, b.p.accent); } else { c.disc_a(dx, ry + row_h / 2.0, 2.0, b.p.muted, 0.35); }
+            }
+        }
         let hx = table_x + date_w;
         match crate::events::on(&d.hijri) {
             Some(e) => {
@@ -530,6 +584,16 @@ fn place(b: &mut B, a: &mut App, w: f32, h: f32) {
 
 fn picker(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
     let c = b.c;
+    // The sheet rises 18 dips into place while fading in over the page below.
+    let enter = crate::anim::pulse(crate::anim::key("picker"), 0.0);
+    let layer = if enter < 1.0 { c.offset_y(18.0 * (1.0 - enter)); c.push_fade(enter) } else { None };
+    picker_sheet(b, a, w, h, kind);
+    if layer.is_some() { c.pop_fade(); }
+    c.offset_y(0.0);
+}
+
+fn picker_sheet(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
+    let c = b.c;
     let area = R::new(0.0, MAST_H, w, h - MAST_H);
     c.fill(area, b.p.bg);
     let title = match kind { Picker::Arabic => K::ArabicFont, Picker::Latin => K::LatinFont, Picker::Picture => K::Picture };
@@ -600,6 +664,144 @@ fn picker(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
         }
     }
     c.unclip();
+}
+
+// ---- Practice ---------------------------------------------------------------------------
+
+/// The after-prayer tasbih: 33 of each, the last one 34, making 100.
+const PHRASES: [(&str, &str); 3] = [("سبحان الله", "SubhanAllah"), ("الحمد لله", "Alhamdulillah"), ("الله أكبر", "Allahu Akbar")];
+
+/// A check mark centred on (x, y), scaled by s. It is a symbol, not text: it keeps its
+/// shape in right-to-left layouts.
+fn check(c: &Canvas, x: f32, y: f32, s: f32, col: Rgb) {
+    let m = c.mirror();
+    let x = if m > 0.0 { m - x } else { x };
+    c.set_mirror(0.0);
+    c.polyline(&[(x - 4.6 * s, y + 0.4 * s), (x - 1.6 * s, y + 3.6 * s), (x + 4.6 * s, y - 3.8 * s)], col, 1.0, (2.2 * s).max(1.3));
+    c.set_mirror(m);
+}
+
+fn practice(b: &mut B, a: &App, w: f32, h: f32) {
+    let c = b.c;
+    let lang = b.lang;
+    let top = MAST_H + 20.0;
+    let gap = 20.0;
+    let lw = ((w - 64.0 - gap) * 0.5).floor();
+    let ch = h - top - 24.0;
+
+    // Left card: the tasbih counter.
+    let lc = R::new(32.0, top, lw, ch);
+    c.round_fill(lc, CARD_R, b.p.panel);
+    c.round_stroke(lc, CARD_R, b.p.rule, 1.0);
+    b.txt(&i18n::t(lang, K::Tasbih).to_uppercase(), R::new(lc.x + 20.0, lc.y + 18.0, 160.0, 20.0), Ts::new(11.0).bold(), b.p.muted);
+    let seq = a.ui.tasbih_seq;
+    b.seg(R::new(lc.x, lc.y + 6.0, lc.w - 4.0, 44.0), "", &[
+        ("33 · 33 · 34".to_string(), Act::TasbihSeq(true), seq),
+        (i18n::t(lang, K::FreeCount).to_string(), Act::TasbihSeq(false), !seq),
+    ]);
+    let n = a.ui.tasbih;
+    // A phase shows its full ring on its last count, then the next one starts at 1.
+    let (phase, in_phase, target, done) = if seq {
+        let phase = if n == 0 { 0 } else { (((n - 1) / 33) as usize).min(2) };
+        (phase, n - [0, 33, 66][phase], if phase == 2 { 34 } else { 33 }, n >= 100)
+    } else {
+        (0, if n == 0 { 0 } else { (n - 1) % 33 + 1 }, 33, false)
+    };
+    let body_top = lc.y + 60.0;
+    let body_h = lc.h - 60.0 - 130.0;
+    let radius = ((lc.w * 0.5) - 48.0).min(body_h * 0.5 - 6.0).clamp(64.0, 150.0);
+    let (cx, cy) = (lc.x + lc.w / 2.0, body_top + body_h / 2.0);
+    let ring = R::new(cx - radius - 12.0, cy - radius - 12.0, 2.0 * radius + 24.0, 2.0 * radius + 24.0);
+    let hot = b.hit(ring, Act::Count);
+    let th = crate::anim::to(crate::anim::key("ring-hot"), if hot { 1.0 } else { 0.0 }, 160.0);
+    c.circle(cx, cy, radius, mix(b.p.rule, b.p.accent, 0.25 * th), 12.0);
+    let frac = crate::anim::to(crate::anim::key(("ring", phase)), in_phase as f32 / target as f32, 240.0);
+    let ink = if done { b.p.now } else { b.p.accent };
+    if frac > 0.002 {
+        let steps = ((120.0 * frac).ceil() as usize).max(2);
+        let pts: Vec<(f32, f32)> = (0..=steps).map(|i| {
+            let ang = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * frac * i as f32 / steps as f32;
+            (cx + radius * ang.cos(), cy + radius * ang.sin())
+        }).collect();
+        c.polyline(&pts, ink, 1.0, 12.0);
+        c.disc(pts[0].0, pts[0].1, 6.0, ink);
+        c.disc(pts[steps].0, pts[steps].1, 6.0, ink);
+    }
+    // The number gives a small press on every count.
+    let press = crate::anim::pulse(crate::anim::key("count"), 0.0);
+    let big = if seq { in_phase.to_string() } else { n.to_string() };
+    c.text(&big, R::new(cx - radius, cy - 50.0, 2.0 * radius, 80.0), Ts::new(64.0 + 8.0 * (1.0 - press)).display().bold().center(), if done { b.p.now } else { b.p.ink });
+    let sub = if seq { format!("/ {target}") } else { format!("{in_phase} / 33") };
+    c.text(&sub, R::new(cx - radius, cy + 28.0, 2.0 * radius, 22.0), Ts::new(15.0).display().center(), b.p.muted);
+    if seq {
+        for k in 0..3 {
+            let dx = cx + (k as f32 - 1.0) * 14.0;
+            let filled = done || k < phase;
+            if filled { c.disc(dx, cy + 62.0, 3.5, b.p.accent); } else if k == phase { c.disc_a(dx, cy + 62.0, 3.5, b.p.accent, 0.45); } else { c.circle(dx, cy + 62.0, 3.0, b.p.rule, 1.0); }
+        }
+    }
+    let py = cy + radius + 22.0;
+    let (ar, la) = if seq { PHRASES[phase] } else { ("سبحان الله وبحمده", "SubhanAllahi wa bihamdihi") };
+    if done {
+        b.txt(i18n::t(lang, K::Done), R::new(lc.x, py, lc.w, 44.0), Ts::new(22.0).medium().center(), b.p.now);
+    } else {
+        c.text(ar, R::new(lc.x + 16.0, py - 4.0, lc.w - 32.0, 44.0), Ts::new(26.0).callig().center().rtl(true), b.p.ink);
+        if !b.rtl { c.text(la, R::new(lc.x, py + 40.0, lc.w, 20.0), Ts::new(13.0).center(), b.p.muted); }
+    }
+    let by = lc.bottom() - 52.0;
+    b.txt(i18n::t(lang, K::TasbihHint), R::new(lc.x + 20.0, by, lc.w - 170.0, 36.0), Ts::new(12.0), b.p.muted);
+    let _ = b.button_auto(lc.right() - 16.0, by + 3.0, i18n::t(lang, K::Reset), Act::CountReset, false);
+
+    // Right card: the prayer log.
+    let rc = R::new(lc.right() + gap, top, w - 64.0 - lw - gap, ch);
+    c.round_fill(rc, CARD_R, b.p.panel);
+    c.round_stroke(rc, CARD_R, b.p.rule, 1.0);
+    b.txt(&i18n::t(lang, K::PrayerLog).to_uppercase(), R::new(rc.x + 20.0, rc.y + 18.0, rc.w - 40.0, 20.0), Ts::new(11.0).bold(), b.p.muted);
+    let day = a.now.date.days();
+    let now_min = (a.now.secs / 60) as u16;
+    let streak = a.log.streak(day);
+    let today_n = a.log.count(day);
+    let fy = rc.y + 46.0;
+    let half = (rc.w - 40.0) / 2.0;
+    c.text(&streak.to_string(), R::new(rc.x + 20.0, fy, half, 56.0), Ts::new(46.0).display().bold(), b.p.ink);
+    b.txt(i18n::t(lang, K::StreakDays), R::new(rc.x + 20.0, fy + 56.0, half, 20.0), Ts::new(12.5), b.p.muted);
+    c.text(&format!("{today_n}/5"), R::new(rc.x + 20.0 + half, fy, half, 56.0), Ts::new(46.0).display().bold(), if today_n == 5 { b.p.now } else { b.p.ink });
+    b.txt(i18n::t(lang, K::PrayedToday), R::new(rc.x + 20.0 + half, fy + 56.0, half, 20.0), Ts::new(12.5), b.p.muted);
+
+    let gy = fy + 94.0;
+    let name_w = 92.0;
+    let col_w = (rc.w - 40.0 - name_w) / 5.0;
+    for (k, p) in Prayer::OBLIGATORY.iter().enumerate() {
+        b.txt(i18n::prayer(lang, *p), R::new(rc.x + 20.0 + name_w + k as f32 * col_w, gy, col_w, 22.0), Ts::new(11.5).bold().center(), b.p.muted);
+    }
+    let rows_top = gy + 28.0;
+    let row_h = ((rc.bottom() - 56.0 - rows_top) / 7.0).clamp(26.0, 44.0);
+    for j in 0..7i64 {
+        let d = day - 6 + j;
+        let date = Date::from_days(d);
+        let ry = rows_top + j as f32 * row_h;
+        if d == day { c.round_fill(R::new(rc.x + 8.0, ry + 1.0, rc.w - 16.0, row_h - 2.0), RAD, mix(b.p.panel, b.p.accent, 0.07)); }
+        let label = format!("{} {}", i18n::weekday(lang, date.weekday()), date.d);
+        b.txt(&label, R::new(rc.x + 20.0, ry, name_w, row_h), Ts::new(13.0).medium(), if d == day { b.p.ink } else { b.p.muted });
+        for k in 0..5usize {
+            let (dx, dy) = (rc.x + 20.0 + name_w + (k as f32 + 0.5) * col_w, ry + row_h / 2.0);
+            if d == day && a.today.time(Prayer::OBLIGATORY[k]) > now_min {
+                c.circle(dx, dy, 8.0, mix(b.p.panel, b.p.rule, 0.6), 1.0);
+                continue;
+            }
+            let hot = b.hit(R::new(dx - 15.0, dy - 15.0, 30.0, 30.0), Act::MarkDay(d, k as u8));
+            let t = crate::anim::to(crate::anim::key(("dot", d, k)), if hot { 1.0 } else { 0.0 }, 140.0);
+            if a.log.is(d, k) {
+                let pop = crate::anim::pulse(crate::anim::key(("mark", d, k)), 0.0);
+                let rad = 8.5 * (0.55 + 0.45 * pop) + 1.0 * t;
+                c.disc(dx, dy, rad, b.p.accent);
+                check(c, dx, dy, rad / 9.5, b.p.on_accent);
+            } else {
+                c.circle(dx, dy, 8.0, mix(b.p.rule, b.p.accent, 0.25 + 0.75 * t), 1.5);
+            }
+        }
+    }
+    b.txt(i18n::t(lang, K::MarkHint), R::new(rc.x + 20.0, rc.bottom() - 50.0, rc.w - 40.0, 38.0), Ts::new(12.0), b.p.muted);
 }
 
 // ---- Settings ---------------------------------------------------------------------------

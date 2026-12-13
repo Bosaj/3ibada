@@ -77,7 +77,7 @@ fn register(name: PCWSTR, proc: WNDPROC, icon: HICON) {
             hInstance: win::hinstance(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
             hIcon: icon,
-            hIconSm: icon,
+            hIconSm: tray::star_icon(),
             lpszClassName: name,
             ..Default::default()
         };
@@ -212,9 +212,11 @@ fn hide_banner() {
 
 pub fn show_studio(tab: Option<Tab>) {
     let mut h = hw();
+    // The light rises in the logo each time the window comes up.
+    if !shown(h.studio) { crate::anim::kick(crate::anim::key("open"), 900.0); }
     let dpi = win::dpi_for(HWND::default());
     if !live(h.studio) {
-        let (w_, h_) = (px(960.0, dpi), px(660.0, dpi));
+        let (w_, h_) = (px(1010.0, dpi), px(670.0, dpi));
         let studio = create(w!("Ibada.Studio"), WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, w_, h_);
         unsafe {
             let wa = win::work_area();
@@ -533,7 +535,30 @@ pub fn apply(act: Act) {
     let mut fx = Fx::default();
     with(|a| {
         match act {
-            Act::Tab(t) => { a.ui.tab = t; a.ui.scroll = [0.0; 3]; a.ui.status.clear(); fx.tab = true; fx.rearm = true; }
+            Act::Tab(t) => {
+                if a.ui.tab != t { crate::anim::kick(crate::anim::key("tab"), 300.0); }
+                a.ui.tab = t; a.ui.scroll = [0.0; 3]; a.ui.status.clear(); fx.tab = true; fx.rearm = true;
+            }
+            Act::Mark(p) => {
+                if let Some(i) = crate::log::index(p) {
+                    let d = a.now.date.days();
+                    a.log.toggle(d, i);
+                    a.log.save();
+                    crate::anim::pop(crate::anim::key(("mark", d, i)), 420.0);
+                }
+            }
+            Act::MarkDay(d, i) => {
+                a.log.toggle(d, i as usize);
+                a.log.save();
+                crate::anim::pop(crate::anim::key(("mark", d, i as usize)), 420.0);
+            }
+            Act::Count => {
+                let full = a.ui.tasbih_seq && a.ui.tasbih >= 100;
+                a.ui.tasbih = if full { 1 } else { a.ui.tasbih + 1 };
+                crate::anim::kick(crate::anim::key("count"), 220.0);
+            }
+            Act::CountReset => { a.ui.tasbih = 0; }
+            Act::TasbihSeq(v) => { a.ui.tasbih_seq = v; a.ui.tasbih = 0; }
             Act::Lang(l) => { a.s.lang = l; fx.layout = true; }
             Act::Theme(t) => { a.s.theme = t; fx.theme = true; }
             Act::Hour24 => { a.s.hour24 = !a.s.hour24; fx.layout = true; }
@@ -578,7 +603,7 @@ pub fn apply(act: Act) {
             Act::Adhkar => a.s.adhkar_reminders = !a.s.adhkar_reminders,
             Act::Events => a.s.event_reminders = !a.s.event_reminders,
             Act::Hotkey => { a.s.hotkey = !a.s.hotkey; fx.hotkey = true; }
-            Act::OpenPicker(k) => { a.ui.picker = Some(k); a.ui.picker_scroll = 0.0; if k == Picker::Picture { fx.pics_all = true; } else { fx.open_fonts = Some(k); } }
+            Act::OpenPicker(k) => { crate::anim::kick(crate::anim::key("picker"), 260.0); a.ui.picker = Some(k); a.ui.picker_scroll = 0.0; if k == Picker::Picture { fx.pics_all = true; } else { fx.open_fonts = Some(k); } }
             Act::ClosePicker => a.ui.picker = None,
             Act::PickFont(i) => {
                 let name = if i == usize::MAX { String::new() } else { a.ui.font_list.get(i).cloned().unwrap_or_default() };
@@ -854,7 +879,15 @@ fn studio_hit(hwnd: HWND, lp: LPARAM) -> (Option<usize>, f32, f32) {
 
 unsafe extern "system" fn studio_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
-        WM_PAINT => { paint(hwnd, |c, a, w, h| studio::draw(c, a, w, h)); LRESULT(0) }
+        WM_PAINT => {
+            paint(hwnd, |c, a, w, h| studio::draw(c, a, w, h));
+            // Keep painting at ~60 fps only while something is still moving.
+            unsafe {
+                if crate::anim::live() { SetTimer(Some(hwnd), T_ANIM, 15, None); } else { let _ = KillTimer(Some(hwnd), T_ANIM); }
+            }
+            LRESULT(0)
+        }
+        WM_TIMER if wp.0 == T_ANIM => { unsafe { let _ = InvalidateRect(Some(hwnd), None, false); } LRESULT(0) }
         WM_ERASEBKGND => LRESULT(1),
         WM_SIZE => { position_edit(); let _ = InvalidateRect(Some(hwnd), None, false); LRESULT(0) }
         WM_GETMINMAXINFO => {
@@ -952,8 +985,9 @@ unsafe extern "system" fn studio_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             let tab = with(|a| a.ui.tab).unwrap_or(Tab::Today);
             let idx = Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0);
             match vk {
-                0x31..=0x35 => apply(Act::Tab(Tab::ALL[(vk - 0x31) as usize])),
-                v if v == VK_TAB.0 && ctrl => apply(Act::Tab(Tab::ALL[if shift { (idx + 4) % 5 } else { (idx + 1) % 5 }])),
+                0x31..=0x36 => apply(Act::Tab(Tab::ALL[(vk - 0x31) as usize])),
+                v if v == VK_TAB.0 && ctrl => apply(Act::Tab(Tab::ALL[if shift { (idx + 5) % 6 } else { (idx + 1) % 6 }])),
+                v if (v == VK_SPACE.0 || v == VK_RETURN.0) && tab == Tab::Practice => apply(Act::Count),
                 v if v == VK_ESCAPE.0 => { if with(|a| a.ui.picker.is_some()).unwrap_or(false) { apply(Act::ClosePicker) } else { hide_studio() } }
                 v if v == VK_LEFT.0 && tab == Tab::Month => apply(Act::MonthStep(-1)),
                 v if v == VK_RIGHT.0 && tab == Tab::Month => apply(Act::MonthStep(1)),
@@ -981,7 +1015,7 @@ unsafe extern "system" fn fg_hook(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: 
 }
 
 pub fn run(background: bool, first_run: bool) {
-    let icon = tray::star_icon();
+    let icon = crate::logo::hicon(32);
     create_all(icon);
     let h = hw();
     TASKBAR_CREATED.with(|t| t.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }));
@@ -999,7 +1033,7 @@ pub fn run(background: bool, first_run: bool) {
     update_tip();
     start_fetch();
     let tab_arg = std::env::args().find_map(|a| a.strip_prefix("--tab=").map(str::to_string)).and_then(|t| match t.as_str() {
-        "today" => Some(Tab::Today), "month" => Some(Tab::Month), "qibla" => Some(Tab::Qibla), "place" => Some(Tab::Place), "settings" => Some(Tab::Settings), _ => None,
+        "today" => Some(Tab::Today), "practice" => Some(Tab::Practice), "month" => Some(Tab::Month), "qibla" => Some(Tab::Qibla), "place" => Some(Tab::Place), "settings" => Some(Tab::Settings), _ => None,
     });
     if std::env::args().any(|a| a == "--flyout") { show_flyout(); }
     if !background || first_run || tab_arg.is_some() { show_studio(tab_arg); }

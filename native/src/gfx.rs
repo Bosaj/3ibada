@@ -544,6 +544,49 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Shift everything drawn after this call down by dy (0 resets). Used for entrance motion.
+    pub fn offset_y(&self, dy: f32) {
+        let m = windows_numerics::Matrix3x2::translation(0.0, dy);
+        unsafe { self.rt.SetTransform(&m); }
+    }
+
+    /// Draw what follows at opacity a, as one layer, until pop_fade. Keep the returned
+    /// layer alive until then.
+    pub fn push_fade(&self, a: f32) -> Option<ID2D1Layer> {
+        unsafe {
+            let layer = self.rt.CreateLayer(None).ok()?;
+            let p = D2D1_LAYER_PARAMETERS {
+                contentBounds: D2D_RECT_F { left: -1.0e6, top: -1.0e6, right: 1.0e6, bottom: 1.0e6 },
+                geometricMask: std::mem::ManuallyDrop::new(None),
+                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskTransform: windows_numerics::Matrix3x2::identity(),
+                opacity: a.clamp(0.0, 1.0),
+                opacityBrush: std::mem::ManuallyDrop::new(None),
+                layerOptions: D2D1_LAYER_OPTIONS_NONE,
+            };
+            self.rt.PushLayer(&p, &layer);
+            Some(layer)
+        }
+    }
+    pub fn pop_fade(&self) { unsafe { self.rt.PopLayer(); } }
+
+    /// A closed outline through the points, with mitred corners.
+    pub fn outline(&self, pts: &[(f32, f32)], c: Rgb, a: f32, width: f32) {
+        if pts.len() < 3 { return; }
+        let b = self.use_color(c, a);
+        with_gfx(|g| unsafe {
+            if let Ok(geo) = g.d2d.CreatePathGeometry() {
+                if let Ok(sink) = geo.Open() {
+                    sink.BeginFigure(Vector2 { X: self.x(pts[0].0), Y: pts[0].1 }, D2D1_FIGURE_BEGIN_HOLLOW);
+                    for p in &pts[1..] { sink.AddLine(Vector2 { X: self.x(p.0), Y: p.1 }); }
+                    sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+                    let _ = sink.Close();
+                    self.rt.DrawGeometry(&geo, b, width, None);
+                }
+            }
+        });
+    }
+
     pub fn polyline(&self, pts: &[(f32, f32)], c: Rgb, a: f32, width: f32) {
         if pts.len() < 2 { return; }
         let b = self.use_color(c, a);

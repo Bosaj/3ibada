@@ -13,6 +13,7 @@ pub enum K {
     LockScreen, LockSync, LockApply, LockRestore, LockRight, LockLeft, LockNote, LockDone, LockFailed, LockRestored,
     Imsak, Iftar, Suhoor, Ramadan, RamadanDay, Jumua, JumuaSub, Kahf, KahfSub, MorningAdhkar, EveningAdhkar, AdhkarSub,
     Tomorrow, NextEvent, Days, Reminders, RamadanMode, ImsakMin, SuhoorMin, FridayRem, AdhkarRem, EventRem, Hotkey, Hijri, Event, Today2, CardSide, Appearance, ArabicFont, LatinFont, LoadFont, Picture, NoPicture, DailyPicture, PicLock, DefaultFont,
+    Practice, Tasbih, FreeCount, Reset, PrayerLog, StreakDays, PrayedToday, TasbihHint, MarkHint, Done,
 }
 
 pub fn t(lang: Lang, k: K) -> &'static str {
@@ -125,6 +126,16 @@ fn base(lang: Lang, k: K) -> &'static str {
         (DailyPicture, Ar) => "صورة اليوم", (DailyPicture, Fr) => "Image du jour", (DailyPicture, _) => "Picture of the day",
         (PicLock, Ar) => "استخدام الصورة في شاشة القفل", (PicLock, Fr) => "Utiliser l'image sur l'écran de verrouillage", (PicLock, _) => "Use the picture on the lock screen",
         (DefaultFont, Ar) => "الافتراضي", (DefaultFont, Fr) => "Par défaut", (DefaultFont, _) => "Default",
+        (Practice, Ar) => "وِردي", (Practice, Fr) => "Pratique", (Practice, _) => "Practice",
+        (Tasbih, Ar) => "التسبيح", (Tasbih, _) => "Tasbih",
+        (FreeCount, Ar) => "عدّ حرّ", (FreeCount, Fr) => "Libre", (FreeCount, _) => "Free count",
+        (Reset, Ar) => "إعادة", (Reset, Fr) => "Remettre à zéro", (Reset, _) => "Reset",
+        (PrayerLog, Ar) => "سجلّ الصلاة", (PrayerLog, Fr) => "Journal des prières", (PrayerLog, _) => "Prayer log",
+        (StreakDays, Ar) => "أيام متتالية", (StreakDays, Fr) => "jours d'affilée", (StreakDays, _) => "days in a row",
+        (PrayedToday, Ar) => "صلوات اليوم", (PrayedToday, Fr) => "aujourd'hui", (PrayedToday, _) => "prayed today",
+        (TasbihHint, Ar) => "انقر على الحلقة أو اضغط مفتاح المسافة", (TasbihHint, Fr) => "Cliquez sur l'anneau ou appuyez sur Espace", (TasbihHint, _) => "Click the ring or press Space",
+        (MarkHint, Ar) => "انقر على صلاة في «اليوم» أو على نقطة هنا لتسجيلها", (MarkHint, Fr) => "Cliquez sur une prière dans Aujourd'hui, ou sur un point ici, pour la cocher", (MarkHint, _) => "Click a prayer on Today, or a dot here, to mark it prayed",
+        (Done, Ar) => "تقبّل الله", (Done, Fr) => "Terminé", (Done, _) => "Complete",
         (CardSide, Ar) => "موضع البطاقة", (CardSide, Fr) => "Position de la carte", (CardSide, _) => "Card position",
         (Today2, Ar) => "اليوم", (Today2, Fr) => "aujourd'hui", (Today2, _) => "today",
         (LockScreen, Ar) => "شاشة القفل", (LockScreen, Fr) => "Écran de verrouillage", (LockScreen, _) => "Lock screen",

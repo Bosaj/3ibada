@@ -1,7 +1,6 @@
 //! Notification-area icon, drawn at run time (no .ico file) and used for balloons.
 use crate::win::wide;
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -14,51 +13,17 @@ fn copy_wide<const N: usize>(dst: &mut [u16; N], s: &str) {
     dst[w.len()] = 0;
 }
 
-/// 32x32 eight-pointed star, 4x4 supersampled, premultiplied BGRA.
+thread_local! { static ICON: std::cell::Cell<isize> = const { std::cell::Cell::new(0) }; }
+
+/// The mishkat mark at the small-icon size, drawn once and reused.
 pub fn star_icon() -> HICON {
-    const N: usize = 32;
-    let mut px = vec![0u32; N * N];
-    let c = (N as f32) / 2.0;
-    let poly: Vec<(f32, f32)> = (0..16)
-        .map(|i| {
-            let a = i as f32 * std::f32::consts::PI / 8.0 - std::f32::consts::FRAC_PI_2;
-            let r = if i % 2 == 0 { 15.0 } else { 10.8 };
-            (c + r * a.cos(), c + r * a.sin())
-        })
-        .collect();
-    let inside = |x: f32, y: f32| {
-        let mut hit = false;
-        let mut j = poly.len() - 1;
-        for i in 0..poly.len() {
-            let (xi, yi) = poly[i];
-            let (xj, yj) = poly[j];
-            if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi { hit = !hit; }
-            j = i;
+    ICON.with(|c| {
+        if c.get() == 0 {
+            let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as usize;
+            c.set(crate::logo::hicon(size).0 as isize);
         }
-        hit
-    };
-    for y in 0..N {
-        for x in 0..N {
-            let mut cover = 0;
-            for sy in 0..4 { for sx in 0..4 {
-                if inside(x as f32 + (sx as f32 + 0.5) / 4.0, y as f32 + (sy as f32 + 0.5) / 4.0) { cover += 1; }
-            } }
-            if cover == 0 { continue; }
-            let a = (cover * 255 / 16) as u32;
-            let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
-            let (r, g, b) = if d < 4.5 { (0xF2u32, 0xEEu32, 0xE6u32) } else { (0x3Du32, 0x4Au32, 0xE0u32) };
-            px[y * N + x] = (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255);
-        }
-    }
-    unsafe {
-        let color = CreateBitmap(N as i32, N as i32, 1, 32, Some(px.as_ptr() as *const _));
-        let mask = CreateBitmap(N as i32, N as i32, 1, 1, None);
-        let info = ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };
-        let icon = CreateIconIndirect(&info).unwrap_or_default();
-        let _ = DeleteObject(color.into());
-        let _ = DeleteObject(mask.into());
-        icon
-    }
+        HICON(c.get() as *mut _)
+    })
 }
 
 fn base(hwnd: HWND) -> NOTIFYICONDATAW {

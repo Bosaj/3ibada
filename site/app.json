@@ -5,8 +5,8 @@
   "asset": "\\.exe$",
   "accent": "#975a16",
   "tagline": {
-    "en": "Prayer times on the Windows taskbar, in a native 0.7 MB app: a taskbar pill, a lock-screen card, a desktop widget and a full studio, with the official Habous times for 190 Moroccan cities, Ramadan and Islamic calendar reminders, and 8 languages.",
-    "fr": "Horaires de prière dans la barre des tâches de Windows, dans une application native de 0,7 Mo : une pastille, une carte sur l'écran de verrouillage, un widget de bureau et un studio complet, avec les horaires officiels des Habous pour 190 villes marocaines, les rappels du Ramadan et du calendrier islamique, et 8 langues."
+    "en": "Prayer times on the Windows taskbar, in a native 0.9 MB app: a taskbar pill, a lock-screen card, a desktop widget and a full studio with a tasbih counter and a prayer log, with the official Habous times for 190 Moroccan cities, Ramadan and Islamic calendar reminders, and 8 languages.",
+    "fr": "Horaires de prière dans la barre des tâches de Windows, dans une application native de 0,9 Mo : une pastille, une carte sur l'écran de verrouillage, un widget de bureau et un studio complet avec un tasbih et un journal des prières, avec les horaires officiels des Habous pour 190 villes marocaines, les rappels du Ramadan et du calendrier islamique, et 8 langues."
   },
   "chips": [
     {
@@ -14,8 +14,8 @@
       "fr": "Windows 10 et 11 (64 bits)"
     },
     {
-      "en": "One 0.7 MB .exe, no installer",
-      "fr": "Un seul .exe de 0,7 Mo, sans installation"
+      "en": "One 0.9 MB .exe, no installer",
+      "fr": "Un seul .exe de 0,9 Mo, sans installation"
     },
     {
       "en": "190 Moroccan cities",
@@ -112,11 +112,19 @@
       }
     },
     {
-      "src": "docs/screenshots/today-ar-light.png",
+      "src": "docs/screenshots/today-ar-dark.png",
       "kind": "wide",
       "alt": {
         "en": "Today in Arabic, Maghribi script",
         "fr": "Aujourd'hui en arabe, écriture maghribie"
+      }
+    },
+    {
+      "src": "docs/screenshots/practice-en-dark.png",
+      "kind": "wide",
+      "alt": {
+        "en": "Practice: tasbih counter and prayer log",
+        "fr": "Pratique : tasbih et journal des prières"
       }
     },
     {

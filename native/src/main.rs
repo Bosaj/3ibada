@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod aladhan;
+mod anim;
 mod app;
 mod astro;
 mod catalog;
@@ -13,6 +14,8 @@ mod hijri;
 mod i18n;
 mod i18n_extra;
 mod lockscreen;
+mod log;
+mod logo;
 mod model;
 mod pictures;
 mod package;
@@ -34,6 +37,14 @@ fn main() {
     use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
     use windows::Win32::System::Threading::CreateMutexW;
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW};
+
+    // Brand assets for the repo: 3ibada.exe --write-brand <folder>
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--write-brand") {
+        let dir = std::path::PathBuf::from(args.get(i + 1).cloned().unwrap_or_else(|| ".".into()));
+        let _ = logo::write_brand(&dir);
+        return;
+    }
 
     let background = std::env::args().any(|a| a == "--background") || package::launched_by_startup_task();
     let first_run = !settings::data_dir().join("settings.json").exists();
