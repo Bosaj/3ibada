@@ -135,7 +135,7 @@ pub fn draw_pill(c: &Canvas, a: &App, w: f32, h: f32) {
     let cy = h / 2.0 - 1.0;
     let mut x = if l.rtl { w - 12.0 } else { 12.0 };
     let star_x = if l.rtl { x - 7.0 } else { x + 7.0 };
-    c.star8(star_x, cy, 7.0, l.p.now);
+    crate::logo::draw_small(c, star_x, cy, 16.0, l.p.now);
     x = if l.rtl { x - 14.0 - 8.0 } else { x + 14.0 + 8.0 };
     for s in &segs {
         let r = if l.rtl { R::new(x - s.w, 0.0, s.w, h - 2.0) } else { R::new(x, 0.0, s.w, h - 2.0) };

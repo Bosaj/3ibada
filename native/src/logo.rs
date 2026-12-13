@@ -232,6 +232,16 @@ pub fn draw(c: &crate::gfx::Canvas, x: f32, y: f32, size: f32, col: crate::gfx::
     c.disc_a(x + SUN.0 * k, y + (SUN.1 + rise) * k, SUN.2 * k * (0.75 + 0.25 * light), col, 0.35 + 0.65 * light);
 }
 
+/// The small mark for the pill and the lock-screen card: the doorway and its light, no
+/// frame, heavier stroke. Centred on (cx, cy), `height` tall.
+pub fn draw_small(c: &crate::gfx::Canvas, cx: f32, cy: f32, height: f32, col: crate::gfx::Rgb) {
+    let k = height / (FRAME.3 - 16.0);
+    let (x, y) = (cx - 50.0 * k, cy - (16.0 + FRAME.3) / 2.0 * k);
+    let pts: Vec<(f32, f32)> = arch().iter().map(|(u, v)| (x + u * k, y + v * k)).collect();
+    c.polyline(&pts, col, 1.0, (STROKE * 1.5 * k).max(1.6));
+    c.disc(x + SUN.0 * k, y + SUN.1 * k, SUN.2 * 1.25 * k, col);
+}
+
 fn bmp(path: &std::path::Path, size: usize, px: &[u32]) -> std::io::Result<()> {
     let mut f = Vec::new();
     let data = size * size * 4;

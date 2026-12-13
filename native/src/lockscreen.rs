@@ -157,7 +157,7 @@ fn draw_card(c: &Canvas, j: &Job, w: f32, h: f32) {
     let name_ts = |s: f32| { let t = Ts::new(s).bold().rtl(rtl); if rtl { t } else { t.display() } };
 
     // Header
-    c.star8(if rtl { w - 28.0 } else { 28.0 }, 28.0, 9.0, p.now);
+    crate::logo::draw_small(c, if rtl { w - 28.0 } else { 28.0 }, 28.0, 24.0, p.now);
     let (hx, hw) = (50.0, w - 100.0);
     let hdr = if rtl { R::new(w - 50.0 - hw, 8.0, hw, 22.0) } else { R::new(hx, 8.0, hw, 22.0) };
     c.text(&j.city, hdr, body(14.0).bold(), p.ink);

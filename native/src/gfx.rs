@@ -447,35 +447,6 @@ impl<'a> Canvas<'a> {
         unsafe { self.rt.FillEllipse(&e, b); }
     }
 
-    /// Eight-pointed star (two overlaid squares): the Rub el Hizb, drawn flat.
-    pub fn star8(&self, cx: f32, cy: f32, r: f32, c: Rgb) {
-        let pts: Vec<Vector2> = (0..16)
-            .map(|i| {
-                let a = (i as f32) * std::f32::consts::PI / 8.0 - std::f32::consts::FRAC_PI_2;
-                let rad = if i % 2 == 0 { r } else { r * 0.72 };
-                Vector2 { X: cx + rad * a.cos(), Y: cy + rad * a.sin() }
-            })
-            .collect();
-        self.polygon(&pts, c);
-    }
-
-    pub fn polygon(&self, pts: &[Vector2], c: Rgb) {
-        if pts.len() < 3 { return; }
-        let b = self.use_color(c, 1.0);
-        with_gfx(|g| unsafe {
-            if let Ok(geo) = g.d2d.CreatePathGeometry() {
-                if let Ok(sink) = geo.Open() {
-                    let f = |p: &Vector2| Vector2 { X: self.x(p.X), Y: p.Y };
-                    sink.BeginFigure(f(&pts[0]), D2D1_FIGURE_BEGIN_FILLED);
-                    for p in &pts[1..] { sink.AddLine(f(p)); }
-                    sink.EndFigure(D2D1_FIGURE_END_CLOSED);
-                    let _ = sink.Close();
-                    self.rt.FillGeometry(&geo, b, None);
-                }
-            }
-        });
-    }
-
     /// Khatam (eight-pointed star of two squares) as a closed outline, tips at radius r.
     fn khatam_figure(sink: &ID2D1GeometrySink, cx: f32, cy: f32, r: f32) {
         let inner = r * 0.765_367; // cos 45 / cos 22.5: where the two squares cross
@@ -488,19 +459,6 @@ impl<'a> Canvas<'a> {
             }
             sink.EndFigure(D2D1_FIGURE_END_CLOSED);
         }
-    }
-
-    pub fn khatam_outline(&self, cx: f32, cy: f32, r: f32, c: Rgb, a: f32, width: f32) {
-        let b = self.use_color(c, a);
-        with_gfx(|g| unsafe {
-            if let Ok(geo) = g.d2d.CreatePathGeometry() {
-                if let Ok(sink) = geo.Open() {
-                    Self::khatam_figure(&sink, self.x(cx), cy, r);
-                    let _ = sink.Close();
-                    self.rt.DrawGeometry(&geo, b, width, None);
-                }
-            }
-        });
     }
 
     /// Zellige star-and-cross field: khatam stars on a square lattice whose axis tips
