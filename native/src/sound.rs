@@ -13,12 +13,14 @@ use windows::Win32::Media::Multimedia::mciSendStringW;
 /// Commons videos is kept, with credits, in the repository's sounds/ folder.
 pub struct Track { pub sound: Sound, pub id: &'static str, pub url: &'static str, pub credit: &'static str, pub mb: f32 }
 
-pub const TRACKS: [Track; 10] = [
+pub const TRACKS: [Track; 11] = [
     Track { sound: Sound::AdhanCasablanca, id: "adhan-hassan2", mb: 2.9,
         url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9c/Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav/Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav.mp3",
         credit: "Fraguando · CC BY-SA 4.0 · Wikimedia Commons" },
-    Track { sound: Sound::AdhanFakhri, id: "adhan-fakhri", mb: 2.5,
-        url: "https://upload.wikimedia.org/wikipedia/commons/2/27/Call_to_prayer_by_Sabah_Fakhry.mp3",
+    // Louder copy of the Commons file (it was about 10 dB quieter than the rest); a new id
+    // makes copies of the old, quiet file download again.
+    Track { sound: Sound::AdhanFakhri, id: "adhan-fakhri-2", mb: 1.9,
+        url: "https://raw.githubusercontent.com/Bosaj/3ibada/main/sounds/adhan-fakhri.mp3",
         credit: "Public domain · Wikimedia Commons" },
     Track { sound: Sound::AdhanCalm, id: "adhan-calm", mb: 1.8,
         url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b0/Beautiful_adhan.ogg/Beautiful_adhan.ogg.mp3",
@@ -41,6 +43,9 @@ pub const TRACKS: [Track; 10] = [
     Track { sound: Sound::AdhanAndrewler, id: "adhan-andrewler", mb: 2.1,
         url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/86/Azan.ogg/Azan.ogg.mp3",
         credit: "Andrewler · CC BY-SA 4.0 · Wikimedia Commons" },
+    Track { sound: Sound::AdhanFajrMalmo, id: "adhan-fajr-malmo", mb: 2.9,
+        url: "https://raw.githubusercontent.com/Bosaj/3ibada/main/sounds/adhan-fajr-malmo.mp3",
+        credit: "Islamic Center Malmö · CC BY 3.0 · Wikimedia Commons" },
     Track { sound: Sound::Quran, id: "quran-fatiha-alafasy", mb: 0.8,
         url: "https://server8.mp3quran.net/afs/001.mp3",
         credit: "mp3quran.net" },
@@ -52,6 +57,19 @@ pub fn path(t: &Track) -> std::path::PathBuf { crate::settings::data_dir().join(
 
 /// True when the sound can play now: built in, or its recording is on disk.
 pub fn ready(s: Sound) -> bool { track(s).map(|t| path(t).exists()).unwrap_or(true) }
+
+/// Delete recordings no track uses any more (an older, replaced file) and unfinished
+/// downloads. Only touches the app's own sounds folder.
+pub fn prune() {
+    let Ok(dir) = std::fs::read_dir(crate::settings::data_dir().join("sounds")) else { return };
+    for e in dir.flatten() {
+        let p = e.path();
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+        let known = ext == "mp3" && TRACKS.iter().any(|t| t.id == stem);
+        if !known && (ext == "mp3" || ext == "part") { let _ = std::fs::remove_file(&p); }
+    }
+}
 
 /// Fetch a recording. Blocking; call from a worker thread.
 pub fn download(t: &Track) -> bool {

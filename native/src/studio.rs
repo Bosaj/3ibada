@@ -266,10 +266,34 @@ fn masthead(b: &mut B, a: &App, w: f32) {
     let ux = crate::anim::to(crate::anim::key("under-x"), under.0, 260.0);
     let uw = crate::anim::to(crate::anim::key("under-w"), under.1, 260.0);
     c.round_fill(R::new(ux, MAST_H - 5.0, uw, 3.0), 1.5, SAFFRON);
-    let city = a.s.location.display(b.lang);
-    let sub = a.today.hijri.format(b.lang);
-    c.text(city, R::new(w - 232.0, 10.0, 200.0, 24.0), Ts::new(13.0).bold().right().rtl(b.rtl), BAND_INK);
-    c.text_a(&sub, R::new(w - 232.0, 32.0, 200.0, 20.0), Ts::new(11.5).right().rtl(b.rtl), BAND_INK, 0.72);
+    // City and Hijri date take what the tabs leave, up to 200 dips; a long name shrinks,
+    // then ends in an ellipsis, instead of running over the tabs.
+    let left = (x + 12.0).max(w - 232.0);
+    let cw = (w - 32.0 - left).max(40.0);
+    let city = fit_line(a.s.location.display(b.lang), Ts::new(13.0).bold(), cw);
+    let sub = fit_line(&a.today.hijri.format(b.lang), Ts::new(11.5), cw);
+    c.text(&city.0, R::new(left, 10.0, cw, 24.0), city.1.right().rtl(b.rtl), BAND_INK);
+    c.text_a(&sub.0, R::new(left, 32.0, cw, 20.0), sub.1.right().rtl(b.rtl), BAND_INK, 0.72);
+}
+
+/// One line that fits `w`: the text at its size, else down to 85% of it, else cut with an
+/// ellipsis.
+fn fit_line(text: &str, ts: Ts, w: f32) -> (String, Ts) {
+    if measure(text, ts) <= w { return (text.to_string(), ts); }
+    let small = Ts { size: ts.size * 0.85, ..ts };
+    if measure(text, small) <= w { return (text.to_string(), small); }
+    // Whole words first (so Arabic is not cut inside a word), then letters.
+    let words: Vec<&str> = text.split(' ').collect();
+    for n in (1..words.len()).rev() {
+        let cut = words[..n].join(" ").trim_end_matches([',', '،', ' ']).to_string() + "…";
+        if measure(&cut, small) <= w { return (cut, small); }
+    }
+    let chars: Vec<char> = text.chars().collect();
+    for n in (1..chars.len()).rev() {
+        let cut = chars[..n].iter().collect::<String>().trim_end().to_string() + "…";
+        if measure(&cut, small) <= w { return (cut, small); }
+    }
+    ("…".into(), small)
 }
 
 // ---- Today ------------------------------------------------------------------------------
@@ -626,18 +650,19 @@ fn picker_sheet(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
     let c = b.c;
     let area = R::new(0.0, MAST_H, w, h - MAST_H);
     c.fill(area, b.p.bg);
-    let title = match kind { Picker::Arabic => K::ArabicFont, Picker::Latin => K::LatinFont, Picker::Picture => K::Picture, Picker::Sound => K::Sound };
+    let title = match kind { Picker::Arabic => K::ArabicFont, Picker::Latin => K::LatinFont, Picker::Picture => K::Picture, Picker::Sound => K::Sound, Picker::FajrSound => K::FajrSound };
     b.clip = area;
     b.txt(i18n::t(b.lang, title), R::new(32.0, MAST_H + 14.0, w - 200.0, 36.0), Ts::new(22.0).bold().serif(), b.p.ink);
     let bx = b.button_auto(w - 32.0, MAST_H + 16.0, i18n::t(b.lang, K::Close), Act::ClosePicker, true);
-    if kind == Picker::Sound {
+    let rows = sound_rows(kind);
+    if matches!(kind, Picker::Sound | Picker::FajrSound) {
         let test = if crate::sound::playing() { K::Stop } else { K::Test };
         let _ = b.button_auto(bx, MAST_H + 16.0, i18n::t(b.lang, test), Act::TestSound, false);
     }
     let list = R::new(32.0, MAST_H + 64.0, w - 64.0, h - MAST_H - 76.0);
     c.hline(list.x, list.right(), list.y - 0.5, b.p.ink);
-    let row_h = match kind { Picker::Picture => 88.0, Picker::Sound => 64.0, _ => 52.0 };
-    let n = match kind { Picker::Picture => crate::pictures::PICS.len() + 2, Picker::Sound => SOUNDS.len(), _ => a.ui.font_list.len() + 1 };
+    let row_h = match kind { Picker::Picture => 88.0, Picker::Sound | Picker::FajrSound => 64.0, _ => 52.0 };
+    let n = match kind { Picker::Picture => crate::pictures::PICS.len() + 2, Picker::Sound | Picker::FajrSound => rows.len(), _ => a.ui.font_list.len() + 1 };
     a.ui.picker_scroll = a.ui.picker_scroll.clamp(0.0, (n as f32 * row_h - list.h).max(0.0));
     b.clip = list;
     c.clip(list);
@@ -654,6 +679,7 @@ fn picker_sheet(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
                 (Act::PickPicture(v), sel)
             }
             Picker::Sound => (Act::SoundMode(SOUNDS[i]), a.s.sound == SOUNDS[i]),
+            Picker::FajrSound => (Act::FajrSound(rows[i]), a.s.fajr_sound == rows[i]),
             _ => {
                 let cur = if kind == Picker::Arabic { &a.s.arabic_font } else { &a.s.latin_font };
                 let sel = if i == 0 { cur.is_empty() } else { *cur == a.ui.font_list[i - 1] };
@@ -682,8 +708,13 @@ fn picker_sheet(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
                 b.txt(&title, R::new(thumb.right() + 16.0, r.y + 14.0, r.w - 170.0, 30.0), Ts::new(16.0).medium(), b.p.ink);
                 c.text(&sub, R::new(thumb.right() + 16.0, r.y + 44.0, r.w - 170.0, 22.0), Ts::new(11.5), b.p.muted);
             }
-            Picker::Sound => {
-                let snd = SOUNDS[i];
+            Picker::Sound | Picker::FajrSound => {
+                let Some(snd) = rows[i] else {
+                    // "Same as the other prayers", naming what that is now.
+                    b.txt(i18n::t(b.lang, K::SameAsOthers), R::new(r.x + 22.0, r.y + 8.0, r.w - 44.0, 28.0), Ts::new(15.0).medium(), b.p.ink);
+                    b.txt(i18n::t(b.lang, sound_key(a.s.sound)), R::new(r.x + 22.0, r.y + 34.0, r.w - 44.0, 22.0), Ts::new(11.5), b.p.muted);
+                    continue;
+                };
                 b.txt(i18n::t(b.lang, sound_key(snd)), R::new(r.x + 22.0, r.y + 8.0, r.w - 44.0, 28.0), Ts::new(15.0).medium(), b.p.ink);
                 let sub = match crate::sound::track(snd) {
                     Some(t) => {
@@ -729,6 +760,16 @@ fn sound_key(s: Sound) -> K {
         Sound::AdhanCasablanca => K::AdhanCasablanca, Sound::AdhanFakhri => K::AdhanFakhri, Sound::AdhanCalm => K::AdhanCalm, Sound::Quran => K::QuranFatiha,
         Sound::AdhanMecca => K::AdhanMecca, Sound::AdhanMedina => K::AdhanMedina, Sound::AdhanShalkar => K::AdhanShalkar,
         Sound::AdhanHistoric => K::AdhanHistoric, Sound::AdhanAzeez => K::AdhanAzeez, Sound::AdhanAndrewler => K::AdhanAndrewler,
+        Sound::AdhanFajrMalmo => K::AdhanFajrMalmo,
+    }
+}
+
+/// The rows of a sound picker. The Fajr picker starts with "same as the other prayers"
+/// and the Fajr-only adhan, which the main picker leaves out.
+fn sound_rows(kind: Picker) -> Vec<Option<Sound>> {
+    match kind {
+        Picker::FajrSound => [None, Some(Sound::AdhanFajrMalmo)].into_iter().chain(SOUNDS.iter().map(|s| Some(*s))).collect(),
+        _ => SOUNDS.iter().map(|s| Some(*s)).collect(),
     }
 }
 
@@ -1035,7 +1076,7 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
 
     b.section(x, y, colw, i18n::t(lg, K::Notifications)); y += 24.0;
     let alerts_h = 88.0;
-    let end = y + b.card(x, y, colw, &[rh, rh, rh, alerts_h]);
+    let end = y + b.card(x, y, colw, &[rh, rh, rh, rh, alerts_h]);
     b.choice(R::new(x, y, colw, rh), i18n::t(lg, K::Sound), i18n::t(lg, sound_key(s.sound)), Act::OpenPicker(Picker::Sound)); y += rh;
     let mut bx = x + colw - PAD;
     let test = if crate::sound::playing() { K::Stop } else { K::Test };
@@ -1048,6 +1089,8 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
         b.txt(i18n::t(lg, K::Downloading), R::new(x + PAD, y, (bx - x - PAD * 2.0).max(40.0), rh), Ts::new(12.0), b.p.muted);
     }
     y += rh;
+    let fajr = match s.fajr_sound { Some(f) => i18n::t(lg, sound_key(f)), None => i18n::t(lg, K::SameAsOthers) };
+    b.choice(R::new(x, y, colw, rh), i18n::t(lg, K::FajrSound), fajr, Act::OpenPicker(Picker::FajrSound)); y += rh;
     b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::Reminder), &format!("{}", s.reminder_min), Act::Reminder(-5), Act::Reminder(5)); y += rh;
     b.txt(i18n::t(lg, K::Alerts), R::new(x + PAD, y + 6.0, 240.0, 30.0), Ts::new(14.0), b.p.ink);
     let chips_w = colw - PAD * 2.0;

@@ -15,7 +15,7 @@ pub enum K {
     Tomorrow, NextEvent, Days, Reminders, RamadanMode, ImsakMin, SuhoorMin, FridayRem, AdhkarRem, EventRem, Hotkey, Hijri, Event, Today2, CardSide, Appearance, ArabicFont, LatinFont, LoadFont, Picture, NoPicture, DailyPicture, PicLock, DefaultFont,
     Practice, Tasbih, FreeCount, Reset, PrayerLog, StreakDays, PrayedToday, TasbihHint, MarkHint, Done,
     Hadith, HadithOfDay, Nawawi, InEnglish, AdhanCasablanca, AdhanFakhri, AdhanCalm, QuranFatiha, Downloading, Stop, DownloadOnce, OnThisPc, BuiltIn,
-    AdhanMecca, AdhanMedina, AdhanShalkar, AdhanHistoric, AdhanAzeez, AdhanAndrewler,
+    AdhanMecca, AdhanMedina, AdhanShalkar, AdhanHistoric, AdhanAzeez, AdhanAndrewler, AdhanFajrMalmo, FajrSound, SameAsOthers,
     Position, PlaceAuto, PlaceClock, PlaceStart, Shows, PartLogo, PartPrayer, PartTime, PartCountdown, PartBar, PartDate, PartNext, PartTimes, Size, Small, Medium, Large,
 }
 
@@ -158,6 +158,9 @@ fn base(lang: Lang, k: K) -> &'static str {
         (AdhanHistoric, Ar) => "أذان · الحجاز، أواخر القرن التاسع عشر، أسطوانة شمعية", (AdhanHistoric, Fr) => "Adhan · Hedjaz, fin du XIXe siècle, cylindre de cire", (AdhanHistoric, _) => "Adhan · Hijaz, late 1800s, wax cylinder",
         (AdhanAzeez, Ar) => "أذان · عاقب عزيز", (AdhanAzeez, Fr) => "Adhan · Aaqib Azeez", (AdhanAzeez, _) => "Adhan · Aaqib Azeez",
         (AdhanAndrewler, Ar) => "أذان · تسجيل Andrewler", (AdhanAndrewler, Fr) => "Adhan · enregistré par Andrewler", (AdhanAndrewler, _) => "Adhan · recorded by Andrewler",
+        (AdhanFajrMalmo, Ar) => "أذان الفجر · مسجد مالمو، السويد", (AdhanFajrMalmo, Fr) => "Adhan du Fajr · mosquée de Malmö, Suède", (AdhanFajrMalmo, _) => "Fajr adhan · Malmö Mosque, Sweden",
+        (FajrSound, Ar) => "أذان الفجر", (FajrSound, Fr) => "Adhan du Fajr", (FajrSound, _) => "Fajr adhan",
+        (SameAsOthers, Ar) => "مثل باقي الصلوات", (SameAsOthers, Fr) => "Comme les autres prières", (SameAsOthers, _) => "Same as the other prayers",
         (AdhanCalm, Ar) => "أذان · صوت هادئ", (AdhanCalm, Fr) => "Adhan · voix douce", (AdhanCalm, _) => "Adhan · calm voice",
         (QuranFatiha, Ar) => "القرآن · الفاتحة · مشاري العفاسي", (QuranFatiha, Fr) => "Coran · Al-Fatiha · Mishary Alafasy", (QuranFatiha, _) => "Qur'an · Al-Fatiha · Mishary Alafasy",
         (Downloading, Ar) => "جارٍ التنزيل…", (Downloading, Fr) => "Téléchargement…", (Downloading, _) => "Downloading…",

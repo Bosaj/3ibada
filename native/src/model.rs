@@ -187,6 +187,8 @@ pub enum Theme { Light, Dark, System }
 pub enum Sound {
     Chime, Melodic, Custom, Silent, AdhanCasablanca, AdhanFakhri, AdhanCalm, Quran,
     AdhanMecca, AdhanMedina, AdhanShalkar, AdhanHistoric, AdhanAzeez, AdhanAndrewler,
+    /// Fajr only: it has "as-salatu khayrun min an-nawm".
+    AdhanFajrMalmo,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -245,6 +247,8 @@ pub struct Settings {
     pub widget_size: WidgetSize,
     pub autostart: bool,
     pub sound: Sound,
+    /// A different sound for the Fajr adhan; None plays `sound` as for the other prayers.
+    pub fajr_sound: Option<Sound>,
     pub custom_sound: Option<String>,
     pub reminder_min: u32,
     pub alerts: [bool; PRAYERS],
@@ -268,13 +272,20 @@ pub struct Settings {
     pub picture_on_lock: bool,
 }
 
+impl Settings {
+    /// The sound for a prayer's adhan: Fajr may have its own.
+    pub fn adhan_sound(&self, fajr: bool) -> Sound {
+        if fajr { self.fajr_sound.unwrap_or(self.sound) } else { self.sound }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
             location: Location::default(), lang: Lang::En, theme: Theme::System, hour24: true,
             pill_enabled: true, pill_offset: 8, pill_place: PillPlace::Auto, pill_show: pill_part::DEFAULT,
             widget_enabled: false, widget_x: None, widget_y: None,
-            widget_opacity: 96, widget_locked: false, widget_show: widget_part::DEFAULT, widget_size: WidgetSize::Medium, autostart: false, sound: Sound::Melodic,
+            widget_opacity: 96, widget_locked: false, widget_show: widget_part::DEFAULT, widget_size: WidgetSize::Medium, autostart: false, sound: Sound::Melodic, fajr_sound: None,
             custom_sound: None, reminder_min: 15, alerts: [true, false, true, true, true, true],
             lock_enabled: false, lock_place: LockPlace::Right,
             ramadan_mode: true, imsak_min: 10, suhoor_min: 45, friday_reminders: true,

@@ -21,7 +21,7 @@ pub const WM_PICTURE: u32 = WM_APP + 15;
 pub const WM_SOUND: u32 = WM_APP + 16;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Picker { Arabic, Latin, Picture, Sound }
+pub enum Picker { Arabic, Latin, Picture, Sound, FajrSound }
 
 pub const T_TICK: usize = 1;
 pub const T_RETRY: usize = 2;
@@ -58,6 +58,7 @@ pub enum Act {
     Opacity(i32),
     Autostart,
     SoundMode(Sound),
+    FajrSound(Option<Sound>),
     TestSound,
     ChooseSound,
     Reminder(i32),

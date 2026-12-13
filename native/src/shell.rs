@@ -291,12 +291,12 @@ fn banner_timeout() {
 
 /// Fetch the chosen recorded sound if it is not on disk yet.
 static SOUND_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static SOUND_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+thread_local! { static SOUND_TEST: Cell<Option<Sound>> = const { Cell::new(None) }; }
 pub fn sound_busy() -> bool { SOUND_BUSY.load(std::sync::atomic::Ordering::SeqCst) }
 
-fn ensure_sound() {
+fn ensure_sound(s: Sound) {
     use std::sync::atomic::Ordering;
-    let Some(t) = with(|a| sound::track(a.s.sound)).flatten() else { return };
+    let Some(t) = sound::track(s) else { return };
     if sound::ready(t.sound) || SOUND_BUSY.swap(true, Ordering::SeqCst) { return; }
     let core = hw().core.0 as isize;
     std::thread::spawn(move || {
@@ -306,13 +306,20 @@ fn ensure_sound() {
     });
 }
 
+/// Fetch the main and the Fajr recordings, one at a time (the second on its own next turn).
+fn ensure_all_sounds() {
+    let (main, fajr) = with(|a| (a.s.sound, a.s.fajr_sound)).unwrap_or((Sound::Melodic, None));
+    if !sound::ready(main) { ensure_sound(main); } else if let Some(f) = fajr { ensure_sound(f); }
+}
+
 fn test_sound() {
     if sound::playing() { sound::stop(); return; }
-    let (m, c) = with(|a| (a.s.sound, a.s.custom_sound.clone())).unwrap_or((Sound::Melodic, None));
+    // In the Fajr picker, Test plays the Fajr choice.
+    let (m, c) = with(|a| (a.s.adhan_sound(a.ui.picker == Some(Picker::FajrSound)), a.s.custom_sound.clone())).unwrap_or((Sound::Melodic, None));
     if !sound::ready(m) {
         // Play it as soon as it arrives.
-        SOUND_TEST.store(true, std::sync::atomic::Ordering::SeqCst);
-        ensure_sound();
+        SOUND_TEST.with(|t| t.set(Some(m)));
+        ensure_sound(m);
         return;
     }
     sound::play(m, c.as_deref());
@@ -449,13 +456,14 @@ fn tick() {
 
 fn alert(al: crate::events::Alert) {
     let sound = al.sound;
-    let mode = with(|a| a.s.sound).unwrap_or(Sound::Silent);
+    // key (0, 0) is the Fajr adhan.
+    let mode = with(|a| a.s.adhan_sound(al.key == (0, Prayer::Fajr.idx() as u8))).unwrap_or(Sound::Silent);
     let audible = sound && mode != Sound::Silent;
     let custom = with(|a| { a.banner = Some(Banner { title: al.title, minute: al.minute, sub: al.sub, sound: audible }); a.s.custom_sound.clone() }).flatten();
     show_banner();
     if audible {
         sound::play(mode, custom.as_deref());
-        if !sound::ready(mode) { ensure_sound(); }
+        if !sound::ready(mode) { ensure_sound(mode); }
     }
 }
 
@@ -693,6 +701,7 @@ pub fn apply(act: Act) {
             Act::Opacity(d) => { a.s.widget_opacity = step(a.s.widget_opacity as i32, d, 40, 100) as u8; fx.layout = true; }
             Act::Autostart => { a.s.autostart = !a.s.autostart; fx.autostart = Some(a.s.autostart); }
             Act::SoundMode(m) => { a.s.sound = m; fx.sound = true; if a.ui.picker == Some(Picker::Sound) && m != Sound::Custom { a.ui.picker = None; } if m == Sound::Custom && a.s.custom_sound.is_none() { fx.choose = true; } }
+            Act::FajrSound(m) => { a.s.fajr_sound = m; fx.sound = true; if m != Some(Sound::Custom) { a.ui.picker = None; } if m == Some(Sound::Custom) && a.s.custom_sound.is_none() { fx.choose = true; } }
             Act::TestSound => fx.test = true,
             Act::HadithStep(d) => {
                 let n = crate::hadith::count().max(1) as i64;
@@ -738,7 +747,7 @@ pub fn apply(act: Act) {
             Act::Hotkey => { a.s.hotkey = !a.s.hotkey; fx.hotkey = true; }
             Act::OpenPicker(k) => {
                 crate::anim::kick(crate::anim::key("picker"), 260.0); a.ui.picker = Some(k); a.ui.picker_scroll = 0.0;
-                match k { Picker::Picture => fx.pics_all = true, Picker::Sound => {}, _ => fx.open_fonts = Some(k) }
+                match k { Picker::Picture => fx.pics_all = true, Picker::Sound | Picker::FajrSound => {}, _ => fx.open_fonts = Some(k) }
             }
             Act::ClosePicker => a.ui.picker = None,
             Act::PickFont(i) => {
@@ -762,7 +771,7 @@ pub fn apply(act: Act) {
     if fx.theme { refresh_theme(); }
     if let Some(on) = fx.autostart { win::set_autostart(on); }
     if fx.test { test_sound(); }
-    if fx.sound { sound::stop(); ensure_sound(); }
+    if fx.sound { sound::stop(); ensure_all_sounds(); }
     if fx.banner_close { hide_banner(); sound::stop(); }
     if fx.choose { choose_sound(); }
     if fx.export { csv_export(); }
@@ -870,10 +879,11 @@ unsafe extern "system" fn core_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_HOTKEY => { toggle_flyout(); LRESULT(0) }
         WM_PICTURE => { redraw_all(); LRESULT(0) }
         WM_SOUND => {
-            if wp.0 != 0 && SOUND_TEST.swap(false, std::sync::atomic::Ordering::SeqCst) {
-                let (m, c) = with(|a| (a.s.sound, a.s.custom_sound.clone())).unwrap_or((Sound::Melodic, None));
+            if let Some(m) = SOUND_TEST.with(|t| t.take()).filter(|_| wp.0 != 0) {
+                let c = with(|a| a.s.custom_sound.clone()).flatten();
                 sound::play(m, c.as_deref());
             }
+            if wp.0 != 0 { ensure_all_sounds(); }
             redraw_all();
             LRESULT(0)
         }
@@ -1218,7 +1228,8 @@ pub fn run(background: bool, first_run: bool) {
     layout_widget();
     update_tip();
     start_fetch();
-    ensure_sound();
+    sound::prune();
+    ensure_all_sounds();
     let tab_arg = std::env::args().find_map(|a| a.strip_prefix("--tab=").map(str::to_string)).and_then(|t| match t.as_str() {
         "today" => Some(Tab::Today), "practice" => Some(Tab::Practice), "hadith" => Some(Tab::Hadith), "month" => Some(Tab::Month), "qibla" => Some(Tab::Qibla), "place" => Some(Tab::Place), "settings" => Some(Tab::Settings), _ => None,
     });
@@ -1235,7 +1246,7 @@ pub fn run(background: bool, first_run: bool) {
     if !background || first_run || tab_arg.is_some() { show_studio(tab_arg); }
     let picker_arg = std::env::args().find_map(|a| a.strip_prefix("--picker=").map(str::to_string));
     if let Some(p) = picker_arg {
-        let k = match p.as_str() { "latin" => Picker::Latin, "picture" => Picker::Picture, "sound" => Picker::Sound, _ => Picker::Arabic };
+        let k = match p.as_str() { "latin" => Picker::Latin, "picture" => Picker::Picture, "sound" => Picker::Sound, "fajr" => Picker::FajrSound, _ => Picker::Arabic };
         show_studio(Some(Tab::Settings));
         apply(Act::OpenPicker(k));
     }
