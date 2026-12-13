@@ -9,10 +9,11 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::Media::Multimedia::mciSendStringW;
 
-/// A recording fetched on first use. All are free to redistribute.
+/// A recording fetched on first use. All are free to redistribute. Audio taken from
+/// Commons videos is kept, with credits, in the repository's sounds/ folder.
 pub struct Track { pub sound: Sound, pub id: &'static str, pub url: &'static str, pub credit: &'static str, pub mb: f32 }
 
-pub const TRACKS: [Track; 4] = [
+pub const TRACKS: [Track; 10] = [
     Track { sound: Sound::AdhanCasablanca, id: "adhan-hassan2", mb: 2.9,
         url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9c/Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav/Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav.mp3",
         credit: "Fraguando · CC BY-SA 4.0 · Wikimedia Commons" },
@@ -22,6 +23,24 @@ pub const TRACKS: [Track; 4] = [
     Track { sound: Sound::AdhanCalm, id: "adhan-calm", mb: 1.8,
         url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b0/Beautiful_adhan.ogg/Beautiful_adhan.ogg.mp3",
         credit: "Adam-synagda · CC0 · Wikimedia Commons" },
+    Track { sound: Sound::AdhanMecca, id: "adhan-mecca", mb: 2.3,
+        url: "https://raw.githubusercontent.com/Bosaj/3ibada/main/sounds/adhan-mecca.mp3",
+        credit: "Seyfula Islam · CC BY 3.0 · Wikimedia Commons" },
+    Track { sound: Sound::AdhanMedina, id: "adhan-medina", mb: 4.8,
+        url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/7c/33937_ejaz215_call-to-prayer-from-the-prophet-s-mo.ogg/33937_ejaz215_call-to-prayer-from-the-prophet-s-mo.ogg.mp3",
+        credit: "ejaz215 · CC BY 3.0 · Freesound, Wikimedia Commons" },
+    Track { sound: Sound::AdhanShalkar, id: "adhan-shalkar", mb: 1.7,
+        url: "https://raw.githubusercontent.com/Bosaj/3ibada/main/sounds/adhan-shalkar.mp3",
+        credit: "Esetok · CC BY-SA 4.0 · Wikimedia Commons" },
+    Track { sound: Sound::AdhanHistoric, id: "adhan-hijaz-1800s", mb: 1.3,
+        url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/41/Oldest_recording_of_the_Quran_1885.oga/Oldest_recording_of_the_Quran_1885.oga.mp3",
+        credit: "Snouck Hurgronje collection · Public domain · Wikimedia Commons" },
+    Track { sound: Sound::AdhanAzeez, id: "adhan-azeez", mb: 1.4,
+        url: "https://upload.wikimedia.org/wikipedia/commons/7/7d/The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3",
+        credit: "Atcovi · CC0 · Wikimedia Commons" },
+    Track { sound: Sound::AdhanAndrewler, id: "adhan-andrewler", mb: 2.1,
+        url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/86/Azan.ogg/Azan.ogg.mp3",
+        credit: "Andrewler · CC BY-SA 4.0 · Wikimedia Commons" },
     Track { sound: Sound::Quran, id: "quran-fatiha-alafasy", mb: 0.8,
         url: "https://server8.mp3quran.net/afs/001.mp3",
         credit: "mp3quran.net" },
@@ -128,14 +147,14 @@ pub fn play(mode: Sound, custom: Option<&str>) {
             if let Some(path) = custom.filter(|p| std::path::Path::new(p).exists()) { play_file(path); return; }
             play(Sound::Melodic, None);
         }
-        Sound::AdhanCasablanca | Sound::AdhanFakhri | Sound::AdhanCalm | Sound::Quran => {
+        _ if track(mode).is_some() => {
             // Not downloaded yet (first run, offline): the built-in melody stands in.
             match track(mode).map(path).filter(|p| p.exists()) {
                 Some(p) => play_file(&p.to_string_lossy()),
                 None => play(Sound::Melodic, None),
             }
         }
-        Sound::Chime | Sound::Melodic => {
+        _ => {
             let cell = if mode == Sound::Melodic { &MELODIC } else { &CHIME };
             let bytes = cell.get_or_init(|| synth(mode == Sound::Melodic));
             unsafe { let _ = PlaySoundW(PCWSTR(bytes.as_ptr() as *const u16), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }

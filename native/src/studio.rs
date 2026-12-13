@@ -718,12 +718,17 @@ fn picker_sheet(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
 // ---- Sounds -----------------------------------------------------------------------------
 
 /// The sound picker, in the order it lists them.
-const SOUNDS: [Sound; 8] = [Sound::AdhanCasablanca, Sound::AdhanFakhri, Sound::AdhanCalm, Sound::Quran, Sound::Melodic, Sound::Chime, Sound::Custom, Sound::Silent];
+const SOUNDS: [Sound; 14] = [
+    Sound::AdhanCasablanca, Sound::AdhanMecca, Sound::AdhanMedina, Sound::AdhanFakhri, Sound::AdhanShalkar, Sound::AdhanHistoric,
+    Sound::AdhanAzeez, Sound::AdhanAndrewler, Sound::AdhanCalm, Sound::Quran, Sound::Melodic, Sound::Chime, Sound::Custom, Sound::Silent,
+];
 
 fn sound_key(s: Sound) -> K {
     match s {
         Sound::Melodic => K::SoundMelodic, Sound::Chime => K::SoundChime, Sound::Custom => K::SoundCustom, Sound::Silent => K::SoundSilent,
         Sound::AdhanCasablanca => K::AdhanCasablanca, Sound::AdhanFakhri => K::AdhanFakhri, Sound::AdhanCalm => K::AdhanCalm, Sound::Quran => K::QuranFatiha,
+        Sound::AdhanMecca => K::AdhanMecca, Sound::AdhanMedina => K::AdhanMedina, Sound::AdhanShalkar => K::AdhanShalkar,
+        Sound::AdhanHistoric => K::AdhanHistoric, Sound::AdhanAzeez => K::AdhanAzeez, Sound::AdhanAndrewler => K::AdhanAndrewler,
     }
 }
 

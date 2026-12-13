@@ -15,6 +15,7 @@ pub enum K {
     Tomorrow, NextEvent, Days, Reminders, RamadanMode, ImsakMin, SuhoorMin, FridayRem, AdhkarRem, EventRem, Hotkey, Hijri, Event, Today2, CardSide, Appearance, ArabicFont, LatinFont, LoadFont, Picture, NoPicture, DailyPicture, PicLock, DefaultFont,
     Practice, Tasbih, FreeCount, Reset, PrayerLog, StreakDays, PrayedToday, TasbihHint, MarkHint, Done,
     Hadith, HadithOfDay, Nawawi, InEnglish, AdhanCasablanca, AdhanFakhri, AdhanCalm, QuranFatiha, Downloading, Stop, DownloadOnce, OnThisPc, BuiltIn,
+    AdhanMecca, AdhanMedina, AdhanShalkar, AdhanHistoric, AdhanAzeez, AdhanAndrewler,
     Position, PlaceAuto, PlaceClock, PlaceStart, Shows, PartLogo, PartPrayer, PartTime, PartCountdown, PartBar, PartDate, PartNext, PartTimes, Size, Small, Medium, Large,
 }
 
@@ -151,6 +152,12 @@ fn base(lang: Lang, k: K) -> &'static str {
         (InEnglish, Ar) => "ترجمة إنجليزية", (InEnglish, Fr) => "Traduction anglaise", (InEnglish, _) => "English translation",
         (AdhanCasablanca, Ar) => "أذان · مسجد الحسن الثاني، الدار البيضاء", (AdhanCasablanca, Fr) => "Adhan · Mosquée Hassan II, Casablanca", (AdhanCasablanca, _) => "Adhan · Hassan II Mosque, Casablanca",
         (AdhanFakhri, Ar) => "أذان · صباح فخري", (AdhanFakhri, _) => "Adhan · Sabah Fakhri",
+        (AdhanMecca, Ar) => "أذان · المسجد الحرام، مكة المكرمة", (AdhanMecca, Fr) => "Adhan · Masjid al-Haram, La Mecque", (AdhanMecca, _) => "Adhan · Masjid al-Haram, Mecca",
+        (AdhanMedina, Ar) => "أذان · المسجد النبوي، المدينة المنورة", (AdhanMedina, Fr) => "Adhan · Mosquée du Prophète, Médine", (AdhanMedina, _) => "Adhan · Prophet's Mosque, Medina",
+        (AdhanShalkar, Ar) => "أذان · شالقار، كازاخستان", (AdhanShalkar, Fr) => "Adhan · Chalkar, Kazakhstan", (AdhanShalkar, _) => "Adhan · Shalkar, Kazakhstan",
+        (AdhanHistoric, Ar) => "أذان · الحجاز، أواخر القرن التاسع عشر، أسطوانة شمعية", (AdhanHistoric, Fr) => "Adhan · Hedjaz, fin du XIXe siècle, cylindre de cire", (AdhanHistoric, _) => "Adhan · Hijaz, late 1800s, wax cylinder",
+        (AdhanAzeez, Ar) => "أذان · عاقب عزيز", (AdhanAzeez, Fr) => "Adhan · Aaqib Azeez", (AdhanAzeez, _) => "Adhan · Aaqib Azeez",
+        (AdhanAndrewler, Ar) => "أذان · تسجيل Andrewler", (AdhanAndrewler, Fr) => "Adhan · enregistré par Andrewler", (AdhanAndrewler, _) => "Adhan · recorded by Andrewler",
         (AdhanCalm, Ar) => "أذان · صوت هادئ", (AdhanCalm, Fr) => "Adhan · voix douce", (AdhanCalm, _) => "Adhan · calm voice",
         (QuranFatiha, Ar) => "القرآن · الفاتحة · مشاري العفاسي", (QuranFatiha, Fr) => "Coran · Al-Fatiha · Mishary Alafasy", (QuranFatiha, _) => "Qur'an · Al-Fatiha · Mishary Alafasy",
         (Downloading, Ar) => "جارٍ التنزيل…", (Downloading, Fr) => "Téléchargement…", (Downloading, _) => "Downloading…",
