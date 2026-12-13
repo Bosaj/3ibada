@@ -31,6 +31,8 @@ pub const T_LAYOUT: usize = 4;
 pub const T_ANIM: usize = 5;
 /// One-shot: put the pill back above the taskbar after the taskbar took focus.
 pub const T_ZORDER: usize = 6;
+/// Watches an auto-hide taskbar slide in and out.
+pub const T_AUTOHIDE: usize = 7;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab { Today, Practice, Hadith, Month, Qibla, Place, Settings }
@@ -47,6 +49,10 @@ pub enum Act {
     Hour24,
     Pill,
     PillShift(i32),
+    PillPlace(crate::model::PillPlace),
+    PillPart(u8),
+    WidgetPart(u8),
+    WidgetSize(crate::model::WidgetSize),
     Widget,
     WidgetLock,
     Opacity(i32),

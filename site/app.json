@@ -43,6 +43,16 @@
     },
     {
       "title": {
+        "en": "Make it yours",
+        "fr": "À votre goût"
+      },
+      "text": {
+        "en": "Choose what the taskbar pill and the desktop widget show. The pill finds free room on any taskbar: icons left or centred, small buttons, auto-hide or side bars.",
+        "fr": "Choisissez ce qu'affichent la pastille et le widget. La pastille trouve sa place sur toute barre des tâches : icônes à gauche ou centrées, petits boutons, masquage auto ou barre latérale."
+      }
+    },
+    {
+      "title": {
         "en": "Lock-screen card",
         "fr": "Carte d'écran de verrouillage"
       },
@@ -93,6 +103,10 @@
     }
   ],
   "notes": [
+    {
+      "en": "If Windows says \"Windows protected your PC\", click More info, then Run anyway. The app is not code-signed yet, so SmartScreen does not know it; nothing is wrong with the file.",
+      "fr": "Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur Informations complémentaires, puis Exécuter quand même. L'application n'est pas encore signée, donc SmartScreen ne la connaît pas ; le fichier n'a rien d'anormal."
+    },
     {
       "en": "Nothing to install first: it is a native program with no runtime to download.",
       "fr": "Rien à installer avant : c'est un programme natif, sans runtime à télécharger."

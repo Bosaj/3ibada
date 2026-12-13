@@ -11,7 +11,7 @@ use windows::Win32::System::Registry::*;
 use windows::Win32::System::SystemInformation::*;
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::UI::Shell::SHAppBarMessage;
-use windows::Win32::UI::Shell::{ABM_GETTASKBARPOS, APPBARDATA};
+use windows::Win32::UI::Shell::{ABM_GETSTATE, ABM_GETTASKBARPOS, APPBARDATA};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() }
@@ -124,48 +124,84 @@ pub fn dark_title_bar(hwnd: HWND, dark: bool) {
 
 // ---- taskbar geometry -------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Taskbar {
     pub rect: RECT,
-    /// Left edge of the notification area, or a sensible guess.
-    pub notify_left: i32,
+    /// The notification area (clock and tray icons), or a sensible guess.
+    pub tray: RECT,
+    /// Edge of the clock cluster facing the rest of the bar: the tray, widened by the
+    /// weather button when it sits next to the tray.
+    pub clock_edge: i32,
+    /// The far end of the bar from the clock.
+    pub start_edge: i32,
+    /// Spans taken by taskbar buttons (x for a horizontal bar, y for a vertical one).
+    pub busy: Vec<(i32, i32)>,
     pub horizontal: bool,
     pub at_bottom: bool,
+    /// Auto-hide is on.
+    pub autohide: bool,
+    /// Auto-hide has slid the bar off the screen.
+    pub hidden: bool,
     pub dpi: u32,
 }
 
-pub fn taskbar_forced() -> Option<Taskbar> { taskbar_impl(true) }
 pub fn taskbar() -> Option<Taskbar> { taskbar_impl(false) }
+/// Like taskbar(), with a fresh look at the buttons (they move when apps open or close).
+pub fn taskbar_rescan() -> Option<Taskbar> { taskbar_impl(true) }
 
 fn taskbar_impl(force_scan: bool) -> Option<Taskbar> {
     unsafe {
-        let tray = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).ok()?;
+        let tray_wnd = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).ok()?;
         let mut rect = RECT::default();
-        GetWindowRect(tray, &mut rect).ok()?;
+        GetWindowRect(tray_wnd, &mut rect).ok()?;
         let (w_, h_) = (rect.right - rect.left, rect.bottom - rect.top);
         let horizontal = w_ >= h_;
 
-        let mut abd = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, ..Default::default() };
-        let mut at_bottom = true;
-        if SHAppBarMessage(ABM_GETTASKBARPOS, &mut abd) != 0 {
-            at_bottom = abd.uEdge == 3; // ABE_BOTTOM
-        } else {
-            at_bottom = rect.top > 100;
-        }
+        let mut abd = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, hWnd: tray_wnd, ..Default::default() };
+        let at_bottom = if SHAppBarMessage(ABM_GETTASKBARPOS, &mut abd) != 0 { abd.uEdge == 3 } else { rect.top > 100 }; // ABE_BOTTOM
+        let autohide = SHAppBarMessage(ABM_GETSTATE, &mut abd) & 1 != 0; // ABS_AUTOHIDE
 
-        let dpi = dpi_for(tray) as f32 / 96.0;
-        let mut notify_left = rect.right - (210.0 * dpi) as i32;
-        if let Ok(notify) = FindWindowExW(Some(tray), None, w!("TrayNotifyWnd"), PCWSTR::null()) {
-            let mut nr = RECT::default();
-            if GetWindowRect(notify, &mut nr).is_ok() && nr.left > rect.left + 200 {
-                notify_left = nr.left;
+        // Auto-hide leaves a sliver of the bar on screen.
+        let mut hidden = false;
+        if autohide {
+            let mon = MonitorFromWindow(tray_wnd, MONITOR_DEFAULTTONEAREST);
+            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if GetMonitorInfoW(mon, &mut mi).as_bool() {
+                let m = mi.rcMonitor;
+                let vis_w = rect.right.min(m.right) - rect.left.max(m.left);
+                let vis_h = rect.bottom.min(m.bottom) - rect.top.max(m.top);
+                hidden = if horizontal { vis_h < h_ / 2 } else { vis_w < w_ / 2 };
             }
         }
-        // Windows 11 draws the weather / Widgets button left of the tray inside its XAML surface.
-        if let Some(wl) = crate::uia::widgets_left(tray, rect, force_scan) {
-            if wl < notify_left { notify_left = wl; }
+
+        let dpi = dpi_for(tray_wnd);
+        let k = dpi as f32 / 96.0;
+        let mut tray = if horizontal {
+            RECT { left: rect.right - (210.0 * k) as i32, ..rect }
+        } else {
+            RECT { top: rect.bottom - (120.0 * k) as i32, ..rect }
+        };
+        if let Ok(notify) = FindWindowExW(Some(tray_wnd), None, w!("TrayNotifyWnd"), PCWSTR::null()) {
+            let mut nr = RECT::default();
+            if GetWindowRect(notify, &mut nr).is_ok() && nr.right > nr.left && nr.bottom > nr.top { tray = nr; }
         }
-        Some(Taskbar { rect, notify_left, horizontal, at_bottom, dpi: dpi_for(tray) })
+
+        let scan = crate::uia::bar(tray_wnd, rect, force_scan);
+        let (clock_edge, start_edge) = if horizontal {
+            // Right-to-left Windows puts the clock on the left.
+            let mirrored = (tray.left + tray.right) / 2 < (rect.left + rect.right) / 2;
+            let mut edge = if mirrored { tray.right } else { tray.left };
+            // The weather button joins the clock cluster when it sits on the clock's half.
+            if let Some(wr) = scan.widgets {
+                let mid = (rect.left + rect.right) / 2;
+                if !mirrored && wr.left > mid { edge = edge.min(wr.left); }
+                if mirrored && wr.right < mid { edge = edge.max(wr.right); }
+            }
+            (edge, if mirrored { rect.right } else { rect.left })
+        } else {
+            (tray.top, rect.top)
+        };
+        Some(Taskbar { rect, tray, clock_edge, start_edge, busy: scan.busy, horizontal, at_bottom, autohide, hidden, dpi })
     }
 }
 

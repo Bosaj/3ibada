@@ -11,6 +11,7 @@ mod gfx;
 mod events;
 mod habous;
 mod hadith;
+mod place;
 mod hijri;
 mod i18n;
 mod i18n_extra;

@@ -137,6 +137,24 @@ impl<'a, 'b> B<'a, 'b> {
         }
     }
 
+    /// A label over a row of on/off chips, for picking several things at once.
+    fn chips(&mut self, id: &str, row: R, label: &str, items: &[(String, Act, bool)]) {
+        self.txt(label, R::new(row.x + PAD, row.y + 6.0, row.w - 2.0 * PAD, 30.0), Ts::new(14.0), self.p.ink);
+        let cw = (row.w - PAD * 2.0) / items.len().max(1) as f32;
+        for (i, (s, act, on)) in items.iter().enumerate() {
+            let r = R::new(row.x + PAD + i as f32 * cw, row.y + 42.0, cw - 8.0, 32.0);
+            let hot = self.hit(r, *act);
+            let th = self.ease_hot("chip", r, hot);
+            let t = crate::anim::to(crate::anim::key(("chip", id, i)), if *on { 1.0 } else { 0.0 }, 180.0);
+            self.c.round_fill(r, 16.0, mix(self.p.bg, self.p.accent, 0.12 * th));
+            self.c.round_stroke(r, 16.0, mix(self.p.rule, self.p.accent, th), 1.0);
+            if t > 0.01 { self.c.round_fill_a(r, 16.0, self.p.accent, t); }
+            let ink = mix(mix(self.p.muted, self.p.accent, th), self.p.on_accent, t);
+            let size = { let m = measure(s, Ts::new(12.0).medium()); if m > r.w - 12.0 { 12.0 * (r.w - 12.0) / m } else { 12.0 } };
+            self.txt(s, r, Ts::new(size.max(9.0)).medium().center(), ink);
+        }
+    }
+
     fn stepper(&mut self, row: R, label: &str, value: &str, minus: Act, plus: Act) {
         self.txt(label, R::new(row.x + PAD, row.y, row.w * 0.6, row.h), Ts::new(14.0), self.p.ink);
         // One rounded group: [−] value [+], 36 dip tall for comfortable targets.
@@ -953,14 +971,59 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
     y = end + gap;
 
     b.section(x, y, colw, i18n::t(lg, K::Pill)); y += 24.0;
-    let end = y + b.card(x, y, colw, &[rh, rh]);
+    let chips_h = 88.0;
+    let end = y + b.card(x, y, colw, &[rh, rh, chips_h, rh]);
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Pill), s.pill_enabled, Act::Pill); y += rh;
+    {
+        use crate::model::PillPlace as P;
+        b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Position), &[
+            (i18n::t(lg, K::PlaceAuto).into(), Act::PillPlace(P::Auto), s.pill_place == P::Auto),
+            (i18n::t(lg, K::PlaceClock).into(), Act::PillPlace(P::Clock), s.pill_place == P::Clock),
+            (i18n::t(lg, K::PlaceStart).into(), Act::PillPlace(P::Start), s.pill_place == P::Start),
+        ]);
+        y += rh;
+    }
+    {
+        use crate::model::pill_part as P;
+        let on = |bit: u8| s.pill_show & bit != 0;
+        b.chips("pill", R::new(x, y, colw, chips_h), i18n::t(lg, K::Shows), &[
+            (i18n::t(lg, K::PartLogo).into(), Act::PillPart(P::LOGO), on(P::LOGO)),
+            (i18n::t(lg, K::PartPrayer).into(), Act::PillPart(P::NAME), on(P::NAME)),
+            (i18n::t(lg, K::PartTime).into(), Act::PillPart(P::TIME), on(P::TIME)),
+            (i18n::t(lg, K::PartCountdown).into(), Act::PillPart(P::COUNTDOWN), on(P::COUNTDOWN)),
+            (i18n::t(lg, K::Hijri).into(), Act::PillPart(P::HIJRI), on(P::HIJRI)),
+            (i18n::t(lg, K::PartBar).into(), Act::PillPart(P::BAR), on(P::BAR)),
+        ]);
+        y += chips_h;
+    }
     b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::PillShift), &format!("{} px", s.pill_offset), Act::PillShift(-8), Act::PillShift(8));
     y = end + gap;
 
     b.section(x, y, colw, i18n::t(lg, K::Widget)); y += 24.0;
-    let end = y + b.card(x, y, colw, &[rh, rh, rh]);
+    let end = y + b.card(x, y, colw, &[rh, chips_h, rh, rh, rh]);
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Widget), s.widget_enabled, Act::Widget); y += rh;
+    {
+        use crate::model::widget_part as P;
+        let on = |bit: u8| s.widget_show & bit != 0;
+        b.chips("widget", R::new(x, y, colw, chips_h), i18n::t(lg, K::Shows), &[
+            (i18n::t(lg, K::PartDate).into(), Act::WidgetPart(P::DATE), on(P::DATE)),
+            (i18n::t(lg, K::Hijri).into(), Act::WidgetPart(P::HIJRI), on(P::HIJRI)),
+            (i18n::t(lg, K::PartNext).into(), Act::WidgetPart(P::NEXT), on(P::NEXT)),
+            (i18n::t(lg, K::PartTimes).into(), Act::WidgetPart(P::TIMES), on(P::TIMES)),
+            (i18n::t(lg, K::Sunrise).into(), Act::WidgetPart(P::SUNRISE), on(P::SUNRISE)),
+            (i18n::t(lg, K::PartCountdown).into(), Act::WidgetPart(P::COUNTDOWN), on(P::COUNTDOWN)),
+        ]);
+        y += chips_h;
+    }
+    {
+        use crate::model::WidgetSize as Z;
+        b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Size), &[
+            (i18n::t(lg, K::Small).into(), Act::WidgetSize(Z::Small), s.widget_size == Z::Small),
+            (i18n::t(lg, K::Medium).into(), Act::WidgetSize(Z::Medium), s.widget_size == Z::Medium),
+            (i18n::t(lg, K::Large).into(), Act::WidgetSize(Z::Large), s.widget_size == Z::Large),
+        ]);
+        y += rh;
+    }
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::WidgetLock), s.widget_locked, Act::WidgetLock); y += rh;
     b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::WidgetOpacity), &format!("{}%", s.widget_opacity), Act::Opacity(-5), Act::Opacity(5));
     y = end + gap;

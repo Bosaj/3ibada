@@ -189,6 +189,39 @@ pub enum Sound { Chime, Melodic, Custom, Silent, AdhanCasablanca, AdhanFakhri, A
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum LockPlace { Right, Left }
 
+/// Where the taskbar pill sits. Auto finds free room on the bar, nearest the clock.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum PillPlace { Auto, Clock, Start }
+
+/// What the taskbar pill shows: bits of `Settings::pill_show`.
+pub mod pill_part {
+    pub const LOGO: u8 = 1;
+    pub const NAME: u8 = 2;
+    pub const TIME: u8 = 4;
+    pub const COUNTDOWN: u8 = 8;
+    pub const HIJRI: u8 = 16;
+    pub const BAR: u8 = 32;
+    pub const DEFAULT: u8 = LOGO | NAME | TIME | COUNTDOWN | BAR;
+}
+
+/// What the desktop widget shows: bits of `Settings::widget_show`.
+pub mod widget_part {
+    pub const DATE: u8 = 1;
+    pub const HIJRI: u8 = 2;
+    pub const NEXT: u8 = 4;
+    pub const TIMES: u8 = 8;
+    pub const SUNRISE: u8 = 16;
+    pub const COUNTDOWN: u8 = 32;
+    pub const DEFAULT: u8 = DATE | HIJRI | TIMES | SUNRISE | COUNTDOWN;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum WidgetSize { Small, Medium, Large }
+
+impl WidgetSize {
+    pub fn scale(self) -> f32 { match self { WidgetSize::Small => 0.85, WidgetSize::Medium => 1.0, WidgetSize::Large => 1.25 } }
+}
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -198,11 +231,15 @@ pub struct Settings {
     pub hour24: bool,
     pub pill_enabled: bool,
     pub pill_offset: i32,
+    pub pill_place: PillPlace,
+    pub pill_show: u8,
     pub widget_enabled: bool,
     pub widget_x: Option<i32>,
     pub widget_y: Option<i32>,
     pub widget_opacity: u8,
     pub widget_locked: bool,
+    pub widget_show: u8,
+    pub widget_size: WidgetSize,
     pub autostart: bool,
     pub sound: Sound,
     pub custom_sound: Option<String>,
@@ -232,8 +269,9 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             location: Location::default(), lang: Lang::En, theme: Theme::System, hour24: true,
-            pill_enabled: true, pill_offset: 8, widget_enabled: false, widget_x: None, widget_y: None,
-            widget_opacity: 96, widget_locked: false, autostart: false, sound: Sound::Melodic,
+            pill_enabled: true, pill_offset: 8, pill_place: PillPlace::Auto, pill_show: pill_part::DEFAULT,
+            widget_enabled: false, widget_x: None, widget_y: None,
+            widget_opacity: 96, widget_locked: false, widget_show: widget_part::DEFAULT, widget_size: WidgetSize::Medium, autostart: false, sound: Sound::Melodic,
             custom_sound: None, reminder_min: 15, alerts: [true, false, true, true, true, true],
             lock_enabled: false, lock_place: LockPlace::Right,
             ramadan_mode: true, imsak_min: 10, suhoor_min: 45, friday_reminders: true,

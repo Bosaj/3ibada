@@ -29,6 +29,12 @@ thread_local! {
     /// The taskbar pill draws with per-pixel alpha so the taskbar shows through it.
     static PILL: RefCell<Option<Layered>> = const { RefCell::new(None) };
     static PILL_HOT: Cell<bool> = const { Cell::new(false) };
+    /// Which pill layout is drawn: a level from views::pill_size, or views::PILL_VERTICAL.
+    static PILL_LEVEL: Cell<usize> = const { Cell::new(0) };
+    /// Where the pill sits: distance from the clock edge in pixels, and whether the
+    /// clock is on the left (right-to-left Windows). Shift-drag starts from here.
+    static PILL_SPOT: Cell<(i32, bool)> = const { Cell::new((0, false)) };
+    static AUTOHIDDEN: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn hw() -> Hwnds { HW.with(|h| h.get()) }
@@ -62,7 +68,8 @@ fn render_pill() {
         l.set_dpi(win::dpi_for(h.pill));
         l.resize(pw, ph);
         let (dw, dh) = l.dip();
-        with(|a| l.draw(r.left, r.top, |c| views::draw_pill(c, a, dw, dh, hot)));
+        let level = PILL_LEVEL.with(|c| c.get());
+        with(|a| l.draw(r.left, r.top, |c| views::draw_pill(c, a, dw, dh, hot, level)));
     });
 }
 
@@ -87,13 +94,19 @@ fn paint(hwnd: HWND, f: impl FnOnce(&Canvas, &mut App, f32, f32)) {
         SURF.with(|m| {
             let mut m = m.borrow_mut();
             let s = m.entry(hwnd.0 as isize).or_insert_with(|| Surface::new(hwnd));
-            s.set_dpi(win::dpi_for(hwnd));
+            s.set_dpi(if hwnd == hw().widget { widget_dpi(hwnd) } else { win::dpi_for(hwnd) });
             if s.px != (pw, ph) { s.resize(pw, ph); }
             let (dw, dh) = s.dip();
             with(|a| s.draw(|c| f(c, a, dw, dh)));
         });
         let _ = EndPaint(hwnd, &ps);
     }
+}
+
+/// The desktop widget draws at the monitor DPI times the user's size setting.
+fn widget_dpi(hwnd: HWND) -> u32 {
+    let k = with(|a| a.s.widget_size.scale()).unwrap_or(1.0);
+    (win::dpi_for(hwnd) as f32 * k).round() as u32
 }
 
 /// Free the render target of a hidden window so an idle process stays small.
@@ -142,21 +155,51 @@ pub fn create_all(icon: HICON) {
 
 // ---- layout -----------------------------------------------------------------------------
 
-pub fn layout_pill() {
+pub fn layout_pill() { layout_pill_with(false) }
+
+/// Place the pill on the taskbar. `rescan` takes a fresh look at the taskbar buttons,
+/// which move when apps open and close.
+fn layout_pill_with(rescan: bool) {
     let h = hw();
     let want = with(|a| a.s.pill_enabled && !a.paused && !a.fullscreen).unwrap_or(false);
-    let tb = if want { win::taskbar() } else { None };
-    let Some(tb) = tb.filter(|t| t.horizontal) else {
+    let tb = if want { if rescan { win::taskbar_rescan() } else { win::taskbar() } } else { None };
+    // An auto-hide taskbar is watched while it exists, so the pill follows it in and out.
+    let core = h.core;
+    unsafe {
+        if tb.as_ref().is_some_and(|t| t.autohide) { SetTimer(Some(core), T_AUTOHIDE, 300, None); }
+        else { let _ = KillTimer(Some(core), T_AUTOHIDE); }
+    }
+    AUTOHIDDEN.with(|c| c.set(tb.as_ref().is_some_and(|t| t.hidden)));
+    let Some(tb) = tb.filter(|t| !t.hidden) else {
         unsafe { let _ = ShowWindow(h.pill, SW_HIDE); }
         PILL.with(|p| *p.borrow_mut() = None);
         return;
     };
-    let bar_px = tb.rect.bottom - tb.rect.top;
-    let bar_dip = bar_px as f32 * 96.0 / tb.dpi as f32;
-    let Some((wd, hd, shift)) = with(|a| { let (w, h) = views::pill_size(a, bar_dip); (w, h, a.s.pill_offset) }) else { return };
-    let (wp, hp) = (px(wd, tb.dpi), px(hd, tb.dpi));
-    let x = (tb.notify_left - wp - px(shift as f32, tb.dpi)).max(tb.rect.left);
-    let y = tb.rect.top + (bar_px - hp) / 2;
+    let Some((place, off)) = with(|a| (a.s.pill_place, a.s.pill_offset)) else { return };
+    let off_px = px(off as f32, tb.dpi);
+    let (x, y, wp, hp, level) = if tb.horizontal {
+        let bar_px = tb.rect.bottom - tb.rect.top;
+        let bar_dip = bar_px as f32 * 96.0 / tb.dpi as f32;
+        let Some(sizes) = with(|a| (0..views::PILL_LEVELS).map(|l| views::pill_size(a, bar_dip, l)).collect::<Vec<_>>()) else { return };
+        let widths: Vec<i32> = sizes.iter().map(|s| px(s.0, tb.dpi)).collect();
+        let bar = crate::place::Bar { clock: tb.clock_edge, start: tb.start_edge, busy: tb.busy.clone() };
+        let (x, level) = crate::place::place(&bar, place, &widths, off_px, px(6.0, tb.dpi));
+        let hp = px(sizes[level].1, tb.dpi);
+        let x = x.clamp(tb.rect.left, (tb.rect.right - widths[level]).max(tb.rect.left));
+        let mirrored = tb.clock_edge < tb.start_edge;
+        let d = if mirrored { x - tb.clock_edge } else { tb.clock_edge - x - widths[level] };
+        PILL_SPOT.with(|s| s.set((d, mirrored)));
+        (x, tb.rect.top + (bar_px - hp) / 2, widths[level], hp, level)
+    } else {
+        // A taskbar on the left or right edge: a tall pill above the clock.
+        let bar_px = tb.rect.right - tb.rect.left;
+        let bar_dip = bar_px as f32 * 96.0 / tb.dpi as f32;
+        let Some((wd, hd)) = with(|a| views::pill_size_vertical(a, bar_dip)) else { return };
+        let (wp, hp) = (px(wd, tb.dpi), px(hd, tb.dpi));
+        let y = (tb.clock_edge - hp - off_px).max(tb.rect.top);
+        (tb.rect.left + (bar_px - wp) / 2, y, wp, hp, views::PILL_VERTICAL)
+    };
+    PILL_LEVEL.with(|c| c.set(level));
     unsafe {
         let _ = SetWindowPos(h.pill, Some(HWND_TOPMOST), x, y, wp, hp, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
@@ -171,8 +214,9 @@ pub fn layout_widget() {
         release_surface(h.widget);
         return;
     }
-    let dpi = win::dpi_for(h.widget);
-    let (wp, hp) = (px(views::WIDGET_W, dpi), px(views::WIDGET_H, dpi));
+    let dpi = widget_dpi(h.widget);
+    let Some((wd, hd)) = with(|a| views::widget_size(a)) else { return };
+    let (wp, hp) = (px(wd, dpi), px(hd, dpi));
     let wa = win::work_area();
     let x = x.unwrap_or(wa.right - wp - px(24.0, dpi)).clamp(wa.left - wp / 2, wa.right - wp / 2);
     let y = y.unwrap_or(wa.top + px(24.0, dpi)).clamp(wa.top, wa.bottom - hp / 2);
@@ -639,7 +683,11 @@ pub fn apply(act: Act) {
             Act::Theme(t) => { a.s.theme = t; fx.theme = true; }
             Act::Hour24 => { a.s.hour24 = !a.s.hour24; fx.layout = true; }
             Act::Pill => { a.s.pill_enabled = !a.s.pill_enabled; fx.layout = true; }
-            Act::PillShift(d) => { a.s.pill_offset = step(a.s.pill_offset, d, 0, 800); fx.layout = true; }
+            Act::PillShift(d) => { a.s.pill_offset = step(a.s.pill_offset, d, 0, 2000); fx.layout = true; }
+            Act::PillPlace(p) => { a.s.pill_place = p; fx.layout = true; }
+            Act::PillPart(bit) => { a.s.pill_show ^= bit; fx.layout = true; }
+            Act::WidgetPart(bit) => { a.s.widget_show ^= bit; fx.layout = true; }
+            Act::WidgetSize(z) => { a.s.widget_size = z; fx.layout = true; }
             Act::Widget => { a.s.widget_enabled = !a.s.widget_enabled; fx.layout = true; }
             Act::WidgetLock => a.s.widget_locked = !a.s.widget_locked,
             Act::Opacity(d) => { a.s.widget_opacity = step(a.s.widget_opacity as i32, d, 40, 100) as u8; fx.layout = true; }
@@ -792,7 +840,16 @@ unsafe extern "system" fn core_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 T_TICK => tick(),
                 T_RETRY => start_fetch(),
                 T_BANNER => banner_timeout(),
-                T_ZORDER => { unsafe { let _ = KillTimer(Some(hwnd), T_ZORDER); } raise_pill(); }
+                T_ZORDER => {
+                    unsafe { let _ = KillTimer(Some(hwnd), T_ZORDER); }
+                    raise_pill();
+                    // Apps opened or closed: taskbar buttons may have moved.
+                    layout_pill_with(true);
+                }
+                T_AUTOHIDE => {
+                    let hidden = win::taskbar().is_some_and(|t| t.hidden);
+                    if hidden != AUTOHIDDEN.with(|c| c.get()) { layout_pill(); }
+                }
                 _ => {}
             }
             LRESULT(0)
@@ -893,7 +950,10 @@ unsafe extern "system" fn pill_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             if unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0 {
                 let mut pt = POINT::default();
                 unsafe { let _ = GetCursorPos(&mut pt); SetCapture(hwnd); }
-                let off = with(|a| a.s.pill_offset).unwrap_or(0);
+                // Dragging pins the pill to the clock side, starting where it is now.
+                let (d, _) = PILL_SPOT.with(|s| s.get());
+                let off = (d as f32 * 96.0 / win::dpi_for(hwnd) as f32).round() as i32;
+                with(|a| { a.s.pill_place = crate::model::PillPlace::Clock; a.s.pill_offset = off.clamp(0, 2000); });
                 DRAG.with(|d| d.set(Some((pt.x, off))));
             }
             LRESULT(0)
@@ -903,8 +963,10 @@ unsafe extern "system" fn pill_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 let mut pt = POINT::default();
                 unsafe { let _ = GetCursorPos(&mut pt); }
                 let dpi = win::dpi_for(hwnd) as f32;
-                let off = (off0 as f32 + (x0 - pt.x) as f32 * 96.0 / dpi).round() as i32;
-                with(|a| a.s.pill_offset = off.clamp(0, 800));
+                let (_, mirrored) = PILL_SPOT.with(|s| s.get());
+                let moved = if mirrored { pt.x - x0 } else { x0 - pt.x };
+                let off = (off0 as f32 + moved as f32 * 96.0 / dpi).round() as i32;
+                with(|a| a.s.pill_offset = off.clamp(0, 2000));
                 layout_pill();
             } else if !PILL_HOT.with(|c| c.replace(true)) {
                 let mut t = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
@@ -1176,6 +1238,11 @@ pub fn run(background: bool, first_run: bool) {
         let k = match p.as_str() { "latin" => Picker::Latin, "picture" => Picker::Picture, "sound" => Picker::Sound, _ => Picker::Arabic };
         show_studio(Some(Tab::Settings));
         apply(Act::OpenPicker(k));
+    }
+    // Scroll the Settings page (for screenshots), e.g. --scroll=900.
+    if let Some(v) = std::env::args().find_map(|a| a.strip_prefix("--scroll=").and_then(|v| v.parse::<f32>().ok())) {
+        with(|a| a.ui.scroll[0] = v);
+        redraw_all();
     }
     if std::env::args().any(|a| a == "--load-font") { show_studio(Some(Tab::Settings)); apply(Act::LoadFont); }
     win::trim_memory();

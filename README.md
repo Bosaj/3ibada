@@ -4,6 +4,8 @@
 
 **Download page:** <https://bosaj.github.io/3ibada/> (direct download of the latest release, with install steps)
 
+> **Windows says "Windows protected your PC"?** The app is not code-signed yet, so SmartScreen does not know it. Click **More info → Run anyway**, or right-click the file → Properties → **Unblock**. Why this happens and how it will go away: wiki page *Installation*.
+
 Next prayer time on your Windows taskbar. One small native program, written in Rust.
 
 ![3ibada Studio, Today tab: the sky band follows the current prayer period, with the sun's path and the next prayer](docs/screenshots/today-en-dark.png)
@@ -40,6 +42,8 @@ The mark is a *mishkat*, the niche for a lamp in the Verse of Light (24:35): a M
 
 - **Taskbar pill** beside the tray: next prayer, time, time left, progress line. It is see-through, so it sits on the taskbar like a native item and lights up on hover. Click for the flyout, Shift + drag to move. It hides only for a real full-screen app on the taskbar's monitor (not when you click the desktop, Start or Task View) and stays above the taskbar after you click it.
 - **Flyout** with all six times and the Hijri date.
+- **Make it yours**: choose what the taskbar pill shows (logo, prayer, time, countdown, Hijri date, progress line) and what the desktop widget shows (date, Hijri date, next prayer, times, sunrise, countdown), and the widget size.
+- **Any taskbar**: the pill finds free room on the bar, whether icons are on the left or centred, buttons small or large, the bar auto-hides, sits on the side, or Windows is in a right-to-left language. When the bar is full it gets shorter instead of covering buttons.
 - **Desktop widget**, pinnable, adjustable opacity.
 - **Studio**: Today, Practice, Hadith, Month (with CSV export), Qibla compass, Place search, Settings.
 - **Hadith**: the Forty Hadith of an-Nawawi, one a day, in Arabic beside a French, English or Turkish translation (English for the other languages). Step through all 42 with the arrows. Built into the exe, works offline.

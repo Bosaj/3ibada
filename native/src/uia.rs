@@ -10,7 +10,7 @@ use windows::Win32::UI::Accessibility::*;
 #[derive(Clone, Debug)]
 pub struct Elem { pub id: String, pub class: String, pub name: String, pub r: RECT }
 
-thread_local! { static CACHE: std::cell::Cell<(u32, i32)> = const { std::cell::Cell::new((0, i32::MIN)) }; static UIA: RefCell<Option<IUIAutomation>> = const { RefCell::new(None) }; }
+thread_local! { static UIA: RefCell<Option<IUIAutomation>> = const { RefCell::new(None) }; }
 
 pub fn init() {
     unsafe {
@@ -47,21 +47,39 @@ pub fn scan(tray: HWND) -> Vec<Elem> {
     })
 }
 
-/// Left edge of the taskbar Widgets / weather button when it sits on the right half of
-/// the bar (next to the tray). Cached for 20 s because a UIA walk is not free;
-/// pass `force` after Explorer restarts or the display changes.
-pub fn widgets_left(tray: HWND, bar: RECT, force: bool) -> Option<i32> {
+/// What sits on the taskbar besides the tray: the weather button and the spans taken
+/// by buttons (Start, search, apps). Cached for 20 s because a UIA walk is not free;
+/// `force` asks for a fresh walk, at most one a second.
+#[derive(Clone, Default)]
+pub struct BarScan { pub widgets: Option<RECT>, pub busy: Vec<(i32, i32)> }
+
+thread_local! { static SCAN: RefCell<(u32, Option<BarScan>)> = const { RefCell::new((0, None)) }; }
+
+pub fn bar(tray: HWND, bar: RECT, force: bool) -> BarScan {
     use windows::Win32::System::SystemInformation::GetTickCount;
     let now = unsafe { GetTickCount() };
-    let (at, left) = CACHE.with(|c| c.get());
-    if !force && at != 0 && now.wrapping_sub(at) < 20_000 {
-        return if left == i32::MIN { None } else { Some(left) };
+    let fresh = SCAN.with(|c| {
+        let c = c.borrow();
+        let age = now.wrapping_sub(c.0);
+        match &c.1 { Some(s) if age < if force { 1_000 } else { 20_000 } => Some(s.clone()), _ => None }
+    });
+    if let Some(s) = fresh { return s; }
+    let (bw, bh) = (bar.right - bar.left, bar.bottom - bar.top);
+    let mut out = BarScan::default();
+    for e in scan(tray) {
+        let r = e.r;
+        let inside = r.left >= bar.left - 2 && r.right <= bar.right + 2 && r.top >= bar.top - 2 && r.bottom <= bar.bottom + 2;
+        if !inside { continue; }
+        if e.id == "WidgetsButton" { out.widgets = Some(r); }
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        // Buttons are nearly as tall as the bar; containers span most of its width.
+        let tall = if bw >= bh { h * 2 >= bh } else { w * 2 >= bw };
+        let small = if bw >= bh { w * 2 <= bw } else { h * 2 <= bh };
+        let skip = e.id == "TaskbarFrame" || e.class.contains("InputSite") || e.class.starts_with("SystemTray.") || e.class == "TrayNotifyWnd";
+        if tall && small && !skip {
+            out.busy.push(if bw >= bh { (r.left, r.right) } else { (r.top, r.bottom) });
+        }
     }
-    let mid = bar.left + (bar.right - bar.left) / 2;
-    let found = scan(tray).into_iter()
-        .filter(|e| e.id == "WidgetsButton" && e.r.left > mid)
-        .map(|e| e.r.left)
-        .min();
-    CACHE.with(|c| c.set((now.max(1), found.unwrap_or(i32::MIN))));
-    found
+    SCAN.with(|c| *c.borrow_mut() = (now.max(1), Some(out.clone())));
+    out
 }

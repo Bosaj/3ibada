@@ -7,6 +7,7 @@ use crate::model::{Lang, Prayer};
 type Table = &'static [(K, &'static str)];
 
 static ES: Table = &[
+    (Position, "Posición"), (PlaceAuto, "Auto"), (PlaceClock, "Junto al reloj"), (PlaceStart, "Junto a Inicio"), (Shows, "Muestra"), (PartLogo, "Logo"), (PartPrayer, "Oración"), (PartTime, "Hora"), (PartCountdown, "Cuenta atrás"), (PartBar, "Progreso"), (PartDate, "Fecha"), (PartNext, "Próxima"), (PartTimes, "Horarios"), (Size, "Tamaño"), (Small, "Pequeño"), (Medium, "Mediano"), (Large, "Grande"),
     (Hadith, "Hadiz"), (HadithOfDay, "Hadiz del día"), (Nawawi, "Los cuarenta hadices de an-Nawawi"), (InEnglish, "Traducción al inglés"), (AdhanCasablanca, "Adhan · Mezquita Hassan II, Casablanca"), (AdhanFakhri, "Adhan · Sabah Fakhri"), (AdhanCalm, "Adhan · voz serena"), (QuranFatiha, "Corán · Al-Fatiha · Mishary Alafasy"), (Downloading, "Descargando…"), (Stop, "Detener"), (DownloadOnce, "Se descarga una vez y luego funciona sin conexión"), (OnThisPc, "En este PC"), (BuiltIn, "Integrado, sin descarga"),
     (Practice, "Práctica"), (Tasbih, "Tasbih"), (FreeCount, "Libre"), (Reset, "Reiniciar"), (PrayerLog, "Registro de oraciones"), (StreakDays, "días seguidos"), (PrayedToday, "hoy"), (TasbihHint, "Haz clic en el anillo o pulsa Espacio"), (MarkHint, "Haz clic en una oración en Hoy, o en un punto aquí, para marcarla"), (Done, "Completado"),
     (Next, "Próxima oración"), (Remaining, "Queda"), (Today, "Hoy"), (Month, "Mes"), (Qibla, "Qibla"), (Place, "Lugar"),
@@ -38,6 +39,7 @@ static ES: Table = &[
 ];
 
 static DE: Table = &[
+    (Position, "Position"), (PlaceAuto, "Auto"), (PlaceClock, "An der Uhr"), (PlaceStart, "Am Start"), (Shows, "Zeigt"), (PartLogo, "Logo"), (PartPrayer, "Gebet"), (PartTime, "Uhrzeit"), (PartCountdown, "Countdown"), (PartBar, "Fortschritt"), (PartDate, "Datum"), (PartNext, "Nächstes"), (PartTimes, "Zeiten"), (Size, "Größe"), (Small, "Klein"), (Medium, "Mittel"), (Large, "Groß"),
     (Hadith, "Hadith"), (HadithOfDay, "Hadith des Tages"), (Nawawi, "Die vierzig Hadithe von an-Nawawi"), (InEnglish, "Englische Übersetzung"), (AdhanCasablanca, "Adhan · Hassan-II.-Moschee, Casablanca"), (AdhanFakhri, "Adhan · Sabah Fakhri"), (AdhanCalm, "Adhan · ruhige Stimme"), (QuranFatiha, "Koran · Al-Fatiha · Mishary Alafasy"), (Downloading, "Wird geladen…"), (Stop, "Stopp"), (DownloadOnce, "Einmal geladen, danach offline"), (OnThisPc, "Auf diesem PC"), (BuiltIn, "Eingebaut, kein Download"),
     (Practice, "Andacht"), (Tasbih, "Tasbih"), (FreeCount, "Frei"), (Reset, "Zurücksetzen"), (PrayerLog, "Gebetsprotokoll"), (StreakDays, "Tage in Folge"), (PrayedToday, "heute gebetet"), (TasbihHint, "Ring anklicken oder Leertaste drücken"), (MarkHint, "Klicke auf ein Gebet unter Heute oder auf einen Punkt hier, um es abzuhaken"), (Done, "Fertig"),
     (Next, "Nächstes Gebet"), (Remaining, "Verbleibend"), (Today, "Heute"), (Month, "Monat"), (Qibla, "Qibla"), (Place, "Ort"),
@@ -69,6 +71,7 @@ static DE: Table = &[
 ];
 
 static NL: Table = &[
+    (Position, "Positie"), (PlaceAuto, "Auto"), (PlaceClock, "Bij de klok"), (PlaceStart, "Bij Start"), (Shows, "Toont"), (PartLogo, "Logo"), (PartPrayer, "Gebed"), (PartTime, "Tijd"), (PartCountdown, "Aftellen"), (PartBar, "Voortgang"), (PartDate, "Datum"), (PartNext, "Volgende"), (PartTimes, "Tijden"), (Size, "Grootte"), (Small, "Klein"), (Medium, "Middel"), (Large, "Groot"),
     (Hadith, "Hadith"), (HadithOfDay, "Hadith van de dag"), (Nawawi, "De veertig hadiths van an-Nawawi"), (InEnglish, "Engelse vertaling"), (AdhanCasablanca, "Adhan · Hassan II-moskee, Casablanca"), (AdhanFakhri, "Adhan · Sabah Fakhri"), (AdhanCalm, "Adhan · rustige stem"), (QuranFatiha, "Koran · Al-Fatiha · Mishary Alafasy"), (Downloading, "Downloaden…"), (Stop, "Stop"), (DownloadOnce, "Eenmalig gedownload, daarna offline"), (OnThisPc, "Op deze pc"), (BuiltIn, "Ingebouwd, geen download"),
     (Practice, "Praktijk"), (Tasbih, "Tasbih"), (FreeCount, "Vrij"), (Reset, "Opnieuw"), (PrayerLog, "Gebedslogboek"), (StreakDays, "dagen op rij"), (PrayedToday, "vandaag gebeden"), (TasbihHint, "Klik op de ring of druk op Spatie"), (MarkHint, "Klik op een gebed bij Vandaag, of op een stip hier, om het af te vinken"), (Done, "Klaar"),
     (Next, "Volgend gebed"), (Remaining, "Resterend"), (Today, "Vandaag"), (Month, "Maand"), (Qibla, "Qibla"), (Place, "Plaats"),
@@ -100,6 +103,7 @@ static NL: Table = &[
 ];
 
 static TR: Table = &[
+    (Position, "Konum"), (PlaceAuto, "Otomatik"), (PlaceClock, "Saatin yanında"), (PlaceStart, "Başlat yanında"), (Shows, "Gösterir"), (PartLogo, "Logo"), (PartPrayer, "Namaz"), (PartTime, "Saat"), (PartCountdown, "Geri sayım"), (PartBar, "İlerleme"), (PartDate, "Tarih"), (PartNext, "Sıradaki"), (PartTimes, "Vakitler"), (Size, "Boyut"), (Small, "Küçük"), (Medium, "Orta"), (Large, "Büyük"),
     (Hadith, "Hadis"), (HadithOfDay, "Günün hadisi"), (Nawawi, "Nevevî'nin Kırk Hadisi"), (InEnglish, "İngilizce çeviri"), (AdhanCasablanca, "Ezan · II. Hasan Camii, Kazablanka"), (AdhanFakhri, "Ezan · Sabah Fahri"), (AdhanCalm, "Ezan · sakin ses"), (QuranFatiha, "Kur'an · Fatiha · Mişari Raşid el-Afasi"), (Downloading, "İndiriliyor…"), (Stop, "Durdur"), (DownloadOnce, "Bir kez indirilir, sonra çevrimdışı çalışır"), (OnThisPc, "Bu bilgisayarda"), (BuiltIn, "Yerleşik, indirme yok"),
     (Practice, "İbadetlerim"), (Tasbih, "Tesbih"), (FreeCount, "Serbest"), (Reset, "Sıfırla"), (PrayerLog, "Namaz kaydı"), (StreakDays, "gün üst üste"), (PrayedToday, "bugün kılındı"), (TasbihHint, "Halkaya tıklayın veya Boşluk tuşuna basın"), (MarkHint, "İşaretlemek için Bugün sekmesindeki bir namaza veya buradaki bir noktaya tıklayın"), (Done, "Tamamlandı"),
     (Next, "Sıradaki namaz"), (Remaining, "Kalan"), (Today, "Bugün"), (Month, "Ay"), (Qibla, "Kıble"), (Place, "Konum"),
@@ -131,6 +135,7 @@ static TR: Table = &[
 ];
 
 static ID: Table = &[
+    (Position, "Posisi"), (PlaceAuto, "Otomatis"), (PlaceClock, "Dekat jam"), (PlaceStart, "Dekat Start"), (Shows, "Tampilkan"), (PartLogo, "Logo"), (PartPrayer, "Salat"), (PartTime, "Waktu"), (PartCountdown, "Hitung mundur"), (PartBar, "Progres"), (PartDate, "Tanggal"), (PartNext, "Berikutnya"), (PartTimes, "Jadwal"), (Size, "Ukuran"), (Small, "Kecil"), (Medium, "Sedang"), (Large, "Besar"),
     (Hadith, "Hadis"), (HadithOfDay, "Hadis hari ini"), (Nawawi, "Hadis Arbain an-Nawawi"), (InEnglish, "Terjemahan bahasa Inggris"), (AdhanCasablanca, "Azan · Masjid Hassan II, Casablanca"), (AdhanFakhri, "Azan · Sabah Fakhri"), (AdhanCalm, "Azan · suara tenang"), (QuranFatiha, "Al-Qur'an · Al-Fatihah · Mishary Alafasy"), (Downloading, "Mengunduh…"), (Stop, "Hentikan"), (DownloadOnce, "Diunduh sekali, lalu bisa luring"), (OnThisPc, "Di PC ini"), (BuiltIn, "Bawaan, tanpa unduhan"),
     (Practice, "Ibadahku"), (Tasbih, "Tasbih"), (FreeCount, "Bebas"), (Reset, "Ulang"), (PrayerLog, "Catatan salat"), (StreakDays, "hari berturut-turut"), (PrayedToday, "hari ini"), (TasbihHint, "Klik cincin atau tekan Spasi"), (MarkHint, "Klik salat di Hari ini, atau titik di sini, untuk menandainya"), (Done, "Selesai"),
     (Next, "Salat berikutnya"), (Remaining, "Tersisa"), (Today, "Hari ini"), (Month, "Bulan"), (Qibla, "Kiblat"), (Place, "Lokasi"),
