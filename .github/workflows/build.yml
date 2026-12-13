@@ -1,0 +1,108 @@
+name: Build and sign
+
+# Builds 3ibada.exe from this repository on GitHub's own Windows machines, runs the
+# tests, and, once SignPath is set up, sends the exe to SignPath to be code-signed.
+#
+# - Every push to main and every pull request: build and test only.
+# - A published release: build, test, sign, and attach the signed 3ibada.exe to the
+#   release (replacing any exe uploaded by hand).
+# - "Run workflow" by hand: build, test and sign, and keep the result as an artifact.
+#
+# Signing is skipped until the repository has the secret SIGNPATH_API_TOKEN and the
+# variable SIGNPATH_ORGANIZATION_ID. See CODE_SIGNING.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "native/**"
+      - ".github/workflows/build.yml"
+  pull_request:
+    paths:
+      - "native/**"
+      - ".github/workflows/build.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write # to attach the signed exe to a release
+      actions: read # SignPath reads the job details and downloads the artifact
+    env:
+      CAN_SIGN: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+      WANT_SIGN: ${{ github.event_name == 'release' || github.event_name == 'workflow_dispatch' }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Test
+        working-directory: native
+        run: cargo test --release --locked
+
+      - name: Build
+        working-directory: native
+        run: cargo build --release --locked
+
+      - name: Collect the exe
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item native/target/release/3ibada.exe out/3ibada.exe
+          Get-FileHash out/3ibada.exe -Algorithm SHA256 | Format-List
+
+      - name: Upload the unsigned exe
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3ibada-unsigned
+          path: out/3ibada.exe
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        if: env.CAN_SIGN == 'true' && env.WANT_SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || '3ibada' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Check the signature
+        if: env.CAN_SIGN == 'true' && env.WANT_SIGN == 'true'
+        run: |
+          $sig = Get-AuthenticodeSignature signed/3ibada.exe
+          $sig | Format-List Status, StatusMessage
+          $sig.SignerCertificate | Format-List Subject, Issuer, NotAfter
+          if ($sig.Status -ne 'Valid') { throw "3ibada.exe is not validly signed" }
+
+      - name: Upload the signed exe
+        if: env.CAN_SIGN == 'true' && env.WANT_SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3ibada-signed
+          path: signed/3ibada.exe
+          if-no-files-found: error
+
+      - name: Attach the signed exe to the release
+        if: github.event_name == 'release' && env.CAN_SIGN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" signed/3ibada.exe --clobber

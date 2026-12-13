@@ -108,4 +108,8 @@ Arabic is set in **Bouazzi Maghribi** by Alef Type Foundry ([source](https://git
 
 ## License
 
-MIT, Oussama Elhadji (`@Bosaj`)
+[MIT](LICENSE), Oussama Elhadji (`@Bosaj`). Fonts, hadith text, photos and adhan recordings keep their own open licences: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Code signing
+
+Release builds are made by GitHub Actions from this repository and, once approved, signed through the SignPath Foundation. See [CODE_SIGNING.md](CODE_SIGNING.md).
