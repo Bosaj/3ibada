@@ -126,11 +126,14 @@ pub fn pill_size(a: &App, bar_dip: f32) -> (f32, f32) {
     (w.ceil(), (bar_dip - 6.0).clamp(26.0, 36.0))
 }
 
-pub fn draw_pill(c: &Canvas, a: &App, w: f32, h: f32) {
+pub fn draw_pill(c: &Canvas, a: &App, w: f32, h: f32, hot: bool) {
     // The pill belongs to the taskbar, so it follows the taskbar theme, not the app theme.
     let l = Look { p: pal(a.taskbar_dark), lang: a.s.lang, rtl: a.s.lang.is_rtl() };
-    c.clear(l.p.panel);
-    c.stroke(R::new(0.0, 0.0, w, h), l.p.rule, 1.0);
+    // See-through: the taskbar shows behind the text. A near-invisible fill keeps the
+    // whole pill clickable (fully transparent pixels let clicks fall through), and on
+    // hover it lights up like a taskbar button.
+    c.fill_a(R::new(0.0, 0.0, w, h), l.p.panel, 0.012);
+    if hot { c.round_fill_a(R::new(1.0, 2.0, w - 2.0, h - 5.0), 5.0, l.p.ink, 0.09); }
     let segs = pill_segments(a, &l);
     let cy = h / 2.0 - 1.0;
     let mut x = if l.rtl { w - 12.0 } else { 12.0 };
@@ -143,9 +146,10 @@ pub fn draw_pill(c: &Canvas, a: &App, w: f32, h: f32) {
         x = if l.rtl { x - s.w - 8.0 } else { x + s.w + 8.0 };
     }
     // Progress hairline: how far through the gap between the last and the next prayer.
-    c.fill(R::new(0.0, h - 2.0, w, 2.0), l.p.rule);
-    let pw = (w * a.snap.progress as f32).clamp(0.0, w);
-    c.fill(if l.rtl { R::new(w - pw, h - 2.0, pw, 2.0) } else { R::new(0.0, h - 2.0, pw, 2.0) }, l.p.accent);
+    let track = R::new(10.0, h - 3.0, w - 20.0, 2.0);
+    c.round_fill_a(track, 1.0, l.p.ink, 0.16);
+    let pw = (track.w * a.snap.progress as f32).clamp(0.0, track.w);
+    c.round_fill(if l.rtl { R::new(track.right() - pw, track.y, pw, 2.0) } else { R::new(track.x, track.y, pw, 2.0) }, 1.0, l.p.accent);
 }
 
 // ---- shared ledger ----------------------------------------------------------------------
@@ -284,15 +288,49 @@ pub fn draw_widget(c: &Canvas, a: &App, w: f32, h: f32) {
 pub const BANNER_W: f32 = 372.0;
 pub const BANNER_H: f32 = 92.0;
 
+/// Close (top corner) and mute (bottom corner) buttons, in window coordinates. They sit
+/// on the end side: right in left-to-right languages, left in Arabic.
+pub fn banner_buttons(w: f32, rtl: bool) -> (R, R) {
+    let close = R::new(w - 30.0, 6.0, 24.0, 24.0);
+    let mute = R::new(w - 42.0, BANNER_H - 40.0, 32.0, 32.0);
+    let flip = |r: R| if rtl { R::new(w - r.x - r.w, r.y, r.w, r.h) } else { r };
+    (flip(close), flip(mute))
+}
+
 pub fn draw_banner(c: &Canvas, a: &App, w: f32, h: f32) {
     let l = band_look(a);
-    band(c, a, R::new(0.0, 0.0, w, h), R::new(w * 0.62, 0.0, w * 0.38, h));
-    c.fill(R::new(0.0, 0.0, 6.0, h), SAFFRON);
+    let rtl = l.rtl;
+    band(c, a, R::new(0.0, 0.0, w, h), if rtl { R::new(0.0, 0.0, w * 0.38, h) } else { R::new(w * 0.62, 0.0, w * 0.38, h) });
+    c.fill(if rtl { R::new(w - 6.0, 0.0, 6.0, h) } else { R::new(0.0, 0.0, 6.0, h) }, SAFFRON);
     let Some(b) = &a.banner else { return };
+    // Lay out left to right, then flip rectangles for Arabic.
+    let flip = |r: R| if rtl { R::new(w - r.x - r.w, r.y, r.w, r.h) } else { r };
     let time = fmt_hm(b.minute, a.s.hour24);
-    let fits = measure(&b.title, name_ts(30.0, l.rtl)) < w - 170.0;
-    let title_ts = if fits { name_ts(30.0, l.rtl) } else { name_ts(22.0, l.rtl) };
-    c.text(&b.title, R::new(24.0, 8.0, w - 160.0, 44.0), title_ts, l.p.ink);
-    c.text(&time, R::new(w - 150.0, 8.0, 130.0, 44.0), Ts::new(30.0).bold().display().right(), l.p.accent);
-    c.text(&b.sub, R::new(24.0, 52.0, w - 40.0, 30.0), Ts::new(12.5).rtl(l.rtl), l.p.muted);
+    let fits = measure(&b.title, name_ts(30.0, rtl)) < w - 190.0;
+    let title_ts = if fits { name_ts(30.0, rtl) } else { name_ts(22.0, rtl) };
+    let title_ts = if rtl { title_ts.right() } else { title_ts };
+    c.text(&b.title, flip(R::new(24.0, 8.0, w - 190.0, 44.0)), title_ts, l.p.ink);
+    let time_ts = Ts::new(30.0).bold().display();
+    c.text(&time, flip(R::new(w - 172.0, 8.0, 136.0, 44.0)), if rtl { time_ts } else { time_ts.right() }, l.p.accent);
+    let sub_ts = Ts::new(12.5).rtl(rtl);
+    c.text(&b.sub, flip(R::new(24.0, 52.0, w - 24.0 - 52.0, 30.0)), if rtl { sub_ts.right() } else { sub_ts }, l.p.muted);
+    let (close, mute) = banner_buttons(w, rtl);
+    // Close: a light cross.
+    let (cx, cy, s) = (close.x + close.w / 2.0, close.y + close.h / 2.0, 5.0);
+    c.line(cx - s, cy - s, cx + s, cy + s, l.p.muted, 1.6);
+    c.line(cx - s, cy + s, cx + s, cy - s, l.p.muted, 1.6);
+    if b.sound {
+        c.round_fill_a(mute, mute.w / 2.0, l.p.ink, 0.10);
+        speaker(c, mute.x + mute.w / 2.0, mute.y + mute.h / 2.0, l.p.ink);
+    }
+}
+
+/// A small speaker with two sound waves: the mute button.
+fn speaker(c: &Canvas, cx: f32, cy: f32, col: Rgb) {
+    let x = cx - 7.0;
+    c.outline(&[(x, cy - 3.0), (x + 4.0, cy - 3.0), (x + 9.0, cy - 7.5), (x + 9.0, cy + 7.5), (x + 4.0, cy + 3.0), (x, cy + 3.0)], col, 1.0, 1.6);
+    for (r, n) in [(4.5f32, 7), (8.5f32, 9)] {
+        let pts: Vec<(f32, f32)> = (0..=n).map(|i| { let t = -0.75 + 1.5 * i as f32 / n as f32; (x + 9.0 + r * t.cos(), cy + r * t.sin()) }).collect();
+        c.polyline(&pts, col, 1.0, 1.5);
+    }
 }

@@ -1,6 +1,6 @@
 //! Windows, message loop and user actions.
 use crate::app::*;
-use crate::gfx::{Canvas, Surface};
+use crate::gfx::{Canvas, Layered, Surface};
 use crate::model::*;
 use crate::{catalog, i18n, lockscreen, schedule, sound, studio, tray, views, win};
 use std::cell::{Cell, RefCell};
@@ -26,6 +26,9 @@ thread_local! {
     static LAST_FLYOUT_HIDE: Cell<u32> = const { Cell::new(0) };
     static EDIT_BRUSH: Cell<(u32, isize)> = const { Cell::new((0, 0)) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+    /// The taskbar pill draws with per-pixel alpha so the taskbar shows through it.
+    static PILL: RefCell<Option<Layered>> = const { RefCell::new(None) };
+    static PILL_HOT: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn hw() -> Hwnds { HW.with(|h| h.get()) }
@@ -38,8 +41,37 @@ fn lang_now() -> Lang { with(|a| a.s.lang).unwrap_or(Lang::En) }
 
 pub fn redraw_all() {
     let h = hw();
-    for w in [h.pill, h.flyout, h.widget, h.banner, h.studio] {
+    for w in [h.flyout, h.widget, h.banner, h.studio] {
         if shown(w) { unsafe { let _ = InvalidateRect(Some(w), None, false); } }
+    }
+    render_pill();
+}
+
+/// Draw the pill into its layered window. Layered windows get no WM_PAINT, so every
+/// change goes through here.
+fn render_pill() {
+    let h = hw();
+    if !shown(h.pill) { return; }
+    let mut r = RECT::default();
+    if unsafe { GetWindowRect(h.pill, &mut r) }.is_err() { return; }
+    let (pw, ph) = ((r.right - r.left).max(1) as u32, (r.bottom - r.top).max(1) as u32);
+    let hot = PILL_HOT.with(|c| c.get());
+    PILL.with(|p| {
+        let mut p = p.borrow_mut();
+        let l = p.get_or_insert_with(|| Layered::new(h.pill));
+        l.set_dpi(win::dpi_for(h.pill));
+        l.resize(pw, ph);
+        let (dw, dh) = l.dip();
+        with(|a| l.draw(r.left, r.top, |c| views::draw_pill(c, a, dw, dh, hot)));
+    });
+}
+
+/// Keep the pill above the taskbar: clicking the taskbar raises it over other
+/// topmost windows, which hid the pill until the next minute tick.
+fn raise_pill() {
+    let h = hw();
+    if shown(h.pill) {
+        unsafe { let _ = SetWindowPos(h.pill, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
     }
 }
 
@@ -100,12 +132,12 @@ pub fn create_all(icon: HICON) {
     register(w!("Ibada.Studio"), Some(studio_proc), icon);
     let tool = WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
     let core = create(w!("Ibada.Core"), WINDOW_EX_STYLE(0), WS_OVERLAPPED, 0, 0);
-    let pill = create(w!("Ibada.Pill"), tool | WS_EX_NOACTIVATE, WS_POPUP, 100, 40);
+    let pill = create(w!("Ibada.Pill"), tool | WS_EX_NOACTIVATE | WS_EX_LAYERED, WS_POPUP, 100, 40);
     let flyout = create(w!("Ibada.Flyout"), tool, WS_POPUP, 100, 100);
     let widget = create(w!("Ibada.Widget"), WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE, WS_POPUP, 100, 100);
     let banner = create(w!("Ibada.Banner"), tool | WS_EX_NOACTIVATE, WS_POPUP, 100, 100);
     set_hw(|h| { h.core = core; h.pill = pill; h.flyout = flyout; h.widget = widget; h.banner = banner; });
-    for w in [pill, flyout, widget, banner] { win::round_corners(w); }
+    for w in [flyout, widget, banner] { win::round_corners(w); }
 }
 
 // ---- layout -----------------------------------------------------------------------------
@@ -116,7 +148,7 @@ pub fn layout_pill() {
     let tb = if want { win::taskbar() } else { None };
     let Some(tb) = tb.filter(|t| t.horizontal) else {
         unsafe { let _ = ShowWindow(h.pill, SW_HIDE); }
-        release_surface(h.pill);
+        PILL.with(|p| *p.borrow_mut() = None);
         return;
     };
     let bar_px = tb.rect.bottom - tb.rect.top;
@@ -127,8 +159,8 @@ pub fn layout_pill() {
     let y = tb.rect.top + (bar_px - hp) / 2;
     unsafe {
         let _ = SetWindowPos(h.pill, Some(HWND_TOPMOST), x, y, wp, hp, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        let _ = InvalidateRect(Some(h.pill), None, false);
     }
+    render_pill();
 }
 
 pub fn layout_widget() {
@@ -201,6 +233,45 @@ fn show_banner() {
         let _ = InvalidateRect(Some(h.banner), None, false);
         SetTimer(Some(h.core), T_BANNER, 25_000, None);
     }
+}
+
+/// The banner leaves after 25 s, but not while an adhan is still playing: it holds the
+/// mute button, and a three-minute adhan with no way to stop it is unkind.
+fn banner_timeout() {
+    if sound::playing() {
+        unsafe { SetTimer(Some(hw().core), T_BANNER, 3_000, None); }
+        return;
+    }
+    hide_banner();
+}
+
+/// Fetch the chosen recorded sound if it is not on disk yet.
+static SOUND_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SOUND_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn sound_busy() -> bool { SOUND_BUSY.load(std::sync::atomic::Ordering::SeqCst) }
+
+fn ensure_sound() {
+    use std::sync::atomic::Ordering;
+    let Some(t) = with(|a| sound::track(a.s.sound)).flatten() else { return };
+    if sound::ready(t.sound) || SOUND_BUSY.swap(true, Ordering::SeqCst) { return; }
+    let core = hw().core.0 as isize;
+    std::thread::spawn(move || {
+        let ok = sound::download(t);
+        SOUND_BUSY.store(false, Ordering::SeqCst);
+        unsafe { let _ = PostMessageW(Some(HWND(core as *mut _)), WM_SOUND, WPARAM(ok as usize), LPARAM(0)); }
+    });
+}
+
+fn test_sound() {
+    if sound::playing() { sound::stop(); return; }
+    let (m, c) = with(|a| (a.s.sound, a.s.custom_sound.clone())).unwrap_or((Sound::Melodic, None));
+    if !sound::ready(m) {
+        // Play it as soon as it arrives.
+        SOUND_TEST.store(true, std::sync::atomic::Ordering::SeqCst);
+        ensure_sound();
+        return;
+    }
+    sound::play(m, c.as_deref());
 }
 
 fn hide_banner() {
@@ -334,9 +405,14 @@ fn tick() {
 
 fn alert(al: crate::events::Alert) {
     let sound = al.sound;
-    let (mode, custom) = with(|a| { a.banner = Some(Banner { title: al.title, minute: al.minute, sub: al.sub }); (a.s.sound, a.s.custom_sound.clone()) }).unwrap_or((Sound::Silent, None));
+    let mode = with(|a| a.s.sound).unwrap_or(Sound::Silent);
+    let audible = sound && mode != Sound::Silent;
+    let custom = with(|a| { a.banner = Some(Banner { title: al.title, minute: al.minute, sub: al.sub, sound: audible }); a.s.custom_sound.clone() }).flatten();
     show_banner();
-    if sound { sound::play(mode, custom.as_deref()); }
+    if audible {
+        sound::play(mode, custom.as_deref());
+        if !sound::ready(mode) { ensure_sound(); }
+    }
 }
 
 // ---- network ----------------------------------------------------------------------------
@@ -531,7 +607,7 @@ fn step(v: i32, d: i32, lo: i32, hi: i32) -> i32 { (v + d).clamp(lo, hi) }
 
 pub fn apply(act: Act) {
     #[derive(Default)]
-    struct Fx { fonts: bool, pics_all: bool, pics_one: bool, load_font: bool, open_fonts: Option<Picker>, hotkey: bool, lock_apply: bool, lock_restore: bool, layout: bool, reload: bool, tab: bool, test: bool, choose: bool, export: bool, online: Option<String>, autostart: Option<bool>, theme: bool, rearm: bool }
+    struct Fx { sound: bool, banner_close: bool, fonts: bool, pics_all: bool, pics_one: bool, load_font: bool, open_fonts: Option<Picker>, hotkey: bool, lock_apply: bool, lock_restore: bool, layout: bool, reload: bool, tab: bool, test: bool, choose: bool, export: bool, online: Option<String>, autostart: Option<bool>, theme: bool, rearm: bool }
     let mut fx = Fx::default();
     with(|a| {
         match act {
@@ -568,8 +644,17 @@ pub fn apply(act: Act) {
             Act::WidgetLock => a.s.widget_locked = !a.s.widget_locked,
             Act::Opacity(d) => { a.s.widget_opacity = step(a.s.widget_opacity as i32, d, 40, 100) as u8; fx.layout = true; }
             Act::Autostart => { a.s.autostart = !a.s.autostart; fx.autostart = Some(a.s.autostart); }
-            Act::SoundMode(m) => a.s.sound = m,
+            Act::SoundMode(m) => { a.s.sound = m; fx.sound = true; if a.ui.picker == Some(Picker::Sound) && m != Sound::Custom { a.ui.picker = None; } if m == Sound::Custom && a.s.custom_sound.is_none() { fx.choose = true; } }
             Act::TestSound => fx.test = true,
+            Act::HadithStep(d) => {
+                let n = crate::hadith::count().max(1) as i64;
+                let cur = a.ui.hadith.unwrap_or_else(|| crate::hadith::of_day(a.now.date.days())) as i64;
+                let next = if d == 0 { None } else { Some((cur + d as i64).rem_euclid(n) as usize) };
+                if next != a.ui.hadith { crate::anim::kick(crate::anim::key("hadith"), 240.0); }
+                a.ui.hadith = next;
+            }
+            Act::BannerMute => { sound::stop(); if let Some(b) = a.banner.as_mut() { b.sound = false; } }
+            Act::BannerClose => fx.banner_close = true,
             Act::ChooseSound => fx.choose = true,
             Act::Reminder(d) => a.s.reminder_min = step(a.s.reminder_min as i32, d, 0, 60) as u32,
             Act::Alert(i) => a.s.alerts[i] = !a.s.alerts[i],
@@ -603,7 +688,10 @@ pub fn apply(act: Act) {
             Act::Adhkar => a.s.adhkar_reminders = !a.s.adhkar_reminders,
             Act::Events => a.s.event_reminders = !a.s.event_reminders,
             Act::Hotkey => { a.s.hotkey = !a.s.hotkey; fx.hotkey = true; }
-            Act::OpenPicker(k) => { crate::anim::kick(crate::anim::key("picker"), 260.0); a.ui.picker = Some(k); a.ui.picker_scroll = 0.0; if k == Picker::Picture { fx.pics_all = true; } else { fx.open_fonts = Some(k); } }
+            Act::OpenPicker(k) => {
+                crate::anim::kick(crate::anim::key("picker"), 260.0); a.ui.picker = Some(k); a.ui.picker_scroll = 0.0;
+                match k { Picker::Picture => fx.pics_all = true, Picker::Sound => {}, _ => fx.open_fonts = Some(k) }
+            }
             Act::ClosePicker => a.ui.picker = None,
             Act::PickFont(i) => {
                 let name = if i == usize::MAX { String::new() } else { a.ui.font_list.get(i).cloned().unwrap_or_default() };
@@ -625,7 +713,9 @@ pub fn apply(act: Act) {
     });
     if fx.theme { refresh_theme(); }
     if let Some(on) = fx.autostart { win::set_autostart(on); }
-    if fx.test { let (m, c) = with(|a| (a.s.sound, a.s.custom_sound.clone())).unwrap_or((Sound::Melodic, None)); sound::play(m, c.as_deref()); }
+    if fx.test { test_sound(); }
+    if fx.sound { sound::stop(); ensure_sound(); }
+    if fx.banner_close { hide_banner(); sound::stop(); }
     if fx.choose { choose_sound(); }
     if fx.export { csv_export(); }
     if fx.load_font {
@@ -701,7 +791,8 @@ unsafe extern "system" fn core_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             match wp.0 {
                 T_TICK => tick(),
                 T_RETRY => start_fetch(),
-                T_BANNER => hide_banner(),
+                T_BANNER => banner_timeout(),
+                T_ZORDER => { unsafe { let _ = KillTimer(Some(hwnd), T_ZORDER); } raise_pill(); }
                 _ => {}
             }
             LRESULT(0)
@@ -721,6 +812,14 @@ unsafe extern "system" fn core_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_SHOW_STUDIO => { show_studio(None); LRESULT(0) }
         WM_HOTKEY => { toggle_flyout(); LRESULT(0) }
         WM_PICTURE => { redraw_all(); LRESULT(0) }
+        WM_SOUND => {
+            if wp.0 != 0 && SOUND_TEST.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                let (m, c) = with(|a| (a.s.sound, a.s.custom_sound.clone())).unwrap_or((Sound::Melodic, None));
+                sound::play(m, c.as_deref());
+            }
+            redraw_all();
+            LRESULT(0)
+        }
         WM_LOCKDONE => {
             let m = lockscreen::MESSAGE.lock().map(|g| g.clone()).unwrap_or_default();
             with(|a| {
@@ -738,6 +837,11 @@ unsafe extern "system" fn core_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             let fs = win::foreground_is_fullscreen(&[h.core, h.pill, h.flyout, h.widget, h.banner, h.studio]);
             let changed = with(|a| { let c = a.fullscreen != fs; a.fullscreen = fs; c }).unwrap_or(false);
             if changed { layout_pill(); layout_widget(); }
+            if !fs {
+                raise_pill();
+                // The taskbar raises itself a moment after it takes focus; answer once more.
+                unsafe { SetTimer(Some(hwnd), T_ZORDER, 250, None); }
+            }
             LRESULT(0)
         }
         tray::WM_TRAY => {
@@ -783,7 +887,7 @@ unsafe extern "system" fn core_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 
 unsafe extern "system" fn pill_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
-        WM_PAINT => { paint(hwnd, |c, a, w, h| views::draw_pill(c, a, w, h)); LRESULT(0) }
+        WM_PAINT => { unsafe { let _ = ValidateRect(Some(hwnd), None); } render_pill(); LRESULT(0) }
         WM_ERASEBKGND => LRESULT(1),
         WM_LBUTTONDOWN => {
             if unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0 {
@@ -802,9 +906,14 @@ unsafe extern "system" fn pill_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 let off = (off0 as f32 + (x0 - pt.x) as f32 * 96.0 / dpi).round() as i32;
                 with(|a| a.s.pill_offset = off.clamp(0, 800));
                 layout_pill();
+            } else if !PILL_HOT.with(|c| c.replace(true)) {
+                let mut t = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                unsafe { let _ = TrackMouseEvent(&mut t); }
+                render_pill();
             }
             LRESULT(0)
         }
+        WM_MOUSELEAVE => { PILL_HOT.with(|c| c.set(false)); render_pill(); LRESULT(0) }
         WM_LBUTTONUP => {
             if DRAG.with(|d| d.take()).is_some() {
                 unsafe { let _ = ReleaseCapture(); }
@@ -865,7 +974,17 @@ unsafe extern "system" fn banner_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
     match msg {
         WM_PAINT => { paint(hwnd, |c, a, w, h| views::draw_banner(c, a, w, h)); LRESULT(0) }
         WM_ERASEBKGND => LRESULT(1),
-        WM_LBUTTONUP => { hide_banner(); sound::stop(); LRESULT(0) }
+        WM_LBUTTONUP => {
+            let dpi = win::dpi_for(hwnd) as f32;
+            let (x, y) = (win::loword(lp.0) as f32 * 96.0 / dpi, win::hiword(lp.0) as f32 * 96.0 / dpi);
+            let (rtl, has_sound) = with(|a| (a.s.lang.is_rtl(), a.banner.as_ref().map(|b| b.sound).unwrap_or(false))).unwrap_or((false, false));
+            let (close, mute) = views::banner_buttons(views::BANNER_W, rtl);
+            if has_sound && mute.inset(-4.0).contains(x, y) { apply(Act::BannerMute); }
+            else if close.inset(-4.0).contains(x, y) { apply(Act::BannerClose); }
+            else { hide_banner(); sound::stop(); }
+            LRESULT(0)
+        }
+        WM_SETCURSOR => { unsafe { SetCursor(LoadCursorW(None, IDC_HAND).ok()); } LRESULT(1) }
         _ => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
     }
 }
@@ -985,8 +1104,13 @@ unsafe extern "system" fn studio_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             let tab = with(|a| a.ui.tab).unwrap_or(Tab::Today);
             let idx = Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0);
             match vk {
-                0x31..=0x36 => apply(Act::Tab(Tab::ALL[(vk - 0x31) as usize])),
-                v if v == VK_TAB.0 && ctrl => apply(Act::Tab(Tab::ALL[if shift { (idx + 5) % 6 } else { (idx + 1) % 6 }])),
+                0x31..=0x37 => apply(Act::Tab(Tab::ALL[(vk - 0x31) as usize])),
+                v if v == VK_TAB.0 && ctrl => { let n = Tab::ALL.len(); apply(Act::Tab(Tab::ALL[if shift { (idx + n - 1) % n } else { (idx + 1) % n }])) }
+                v if (v == VK_LEFT.0 || v == VK_RIGHT.0) && tab == Tab::Hadith => {
+                    // Forward is to the right in left-to-right languages, to the left in Arabic.
+                    let fwd = (v == VK_RIGHT.0) != lang_now().is_rtl();
+                    apply(Act::HadithStep(if fwd { 1 } else { -1 }))
+                }
                 v if (v == VK_SPACE.0 || v == VK_RETURN.0) && tab == Tab::Practice => apply(Act::Count),
                 v if v == VK_ESCAPE.0 => { if with(|a| a.ui.picker.is_some()).unwrap_or(false) { apply(Act::ClosePicker) } else { hide_studio() } }
                 v if v == VK_LEFT.0 && tab == Tab::Month => apply(Act::MonthStep(-1)),
@@ -1032,14 +1156,24 @@ pub fn run(background: bool, first_run: bool) {
     layout_widget();
     update_tip();
     start_fetch();
+    ensure_sound();
     let tab_arg = std::env::args().find_map(|a| a.strip_prefix("--tab=").map(str::to_string)).and_then(|t| match t.as_str() {
-        "today" => Some(Tab::Today), "practice" => Some(Tab::Practice), "month" => Some(Tab::Month), "qibla" => Some(Tab::Qibla), "place" => Some(Tab::Place), "settings" => Some(Tab::Settings), _ => None,
+        "today" => Some(Tab::Today), "practice" => Some(Tab::Practice), "hadith" => Some(Tab::Hadith), "month" => Some(Tab::Month), "qibla" => Some(Tab::Qibla), "place" => Some(Tab::Place), "settings" => Some(Tab::Settings), _ => None,
     });
     if std::env::args().any(|a| a == "--flyout") { show_flyout(); }
+    // Preview the adhan banner (for screenshots): the next prayer, silent, mute button shown.
+    if std::env::args().any(|a| a == "--banner") {
+        with(|a| {
+            let l = a.s.lang;
+            let name = i18n::prayer(l, a.snap.next).to_string();
+            a.banner = Some(Banner { sub: format!("{} {}", i18n::t(l, i18n::K::TimeFor), name), title: name, minute: a.snap.next_minute, sound: true });
+        });
+        show_banner();
+    }
     if !background || first_run || tab_arg.is_some() { show_studio(tab_arg); }
     let picker_arg = std::env::args().find_map(|a| a.strip_prefix("--picker=").map(str::to_string));
     if let Some(p) = picker_arg {
-        let k = match p.as_str() { "latin" => Picker::Latin, "picture" => Picker::Picture, _ => Picker::Arabic };
+        let k = match p.as_str() { "latin" => Picker::Latin, "picture" => Picker::Picture, "sound" => Picker::Sound, _ => Picker::Arabic };
         show_studio(Some(Tab::Settings));
         apply(Act::OpenPicker(k));
     }

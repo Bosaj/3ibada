@@ -14,6 +14,7 @@ pub enum K {
     Imsak, Iftar, Suhoor, Ramadan, RamadanDay, Jumua, JumuaSub, Kahf, KahfSub, MorningAdhkar, EveningAdhkar, AdhkarSub,
     Tomorrow, NextEvent, Days, Reminders, RamadanMode, ImsakMin, SuhoorMin, FridayRem, AdhkarRem, EventRem, Hotkey, Hijri, Event, Today2, CardSide, Appearance, ArabicFont, LatinFont, LoadFont, Picture, NoPicture, DailyPicture, PicLock, DefaultFont,
     Practice, Tasbih, FreeCount, Reset, PrayerLog, StreakDays, PrayedToday, TasbihHint, MarkHint, Done,
+    Hadith, HadithOfDay, Nawawi, InEnglish, AdhanCasablanca, AdhanFakhri, AdhanCalm, QuranFatiha, Downloading, Stop, DownloadOnce, OnThisPc, BuiltIn,
 }
 
 pub fn t(lang: Lang, k: K) -> &'static str {
@@ -126,6 +127,19 @@ fn base(lang: Lang, k: K) -> &'static str {
         (DailyPicture, Ar) => "صورة اليوم", (DailyPicture, Fr) => "Image du jour", (DailyPicture, _) => "Picture of the day",
         (PicLock, Ar) => "استخدام الصورة في شاشة القفل", (PicLock, Fr) => "Utiliser l'image sur l'écran de verrouillage", (PicLock, _) => "Use the picture on the lock screen",
         (DefaultFont, Ar) => "الافتراضي", (DefaultFont, Fr) => "Par défaut", (DefaultFont, _) => "Default",
+        (Hadith, Ar) => "حديث", (Hadith, Fr) => "Hadith", (Hadith, _) => "Hadith",
+        (HadithOfDay, Ar) => "حديث اليوم", (HadithOfDay, Fr) => "Hadith du jour", (HadithOfDay, _) => "Hadith of the day",
+        (Nawawi, Ar) => "الأربعون النووية", (Nawawi, Fr) => "Les quarante hadiths d'an-Nawawi", (Nawawi, _) => "Forty Hadith of an-Nawawi",
+        (InEnglish, Ar) => "ترجمة إنجليزية", (InEnglish, Fr) => "Traduction anglaise", (InEnglish, _) => "English translation",
+        (AdhanCasablanca, Ar) => "أذان · مسجد الحسن الثاني، الدار البيضاء", (AdhanCasablanca, Fr) => "Adhan · Mosquée Hassan II, Casablanca", (AdhanCasablanca, _) => "Adhan · Hassan II Mosque, Casablanca",
+        (AdhanFakhri, Ar) => "أذان · صباح فخري", (AdhanFakhri, _) => "Adhan · Sabah Fakhri",
+        (AdhanCalm, Ar) => "أذان · صوت هادئ", (AdhanCalm, Fr) => "Adhan · voix douce", (AdhanCalm, _) => "Adhan · calm voice",
+        (QuranFatiha, Ar) => "القرآن · الفاتحة · مشاري العفاسي", (QuranFatiha, Fr) => "Coran · Al-Fatiha · Mishary Alafasy", (QuranFatiha, _) => "Qur'an · Al-Fatiha · Mishary Alafasy",
+        (Downloading, Ar) => "جارٍ التنزيل…", (Downloading, Fr) => "Téléchargement…", (Downloading, _) => "Downloading…",
+        (Stop, Ar) => "إيقاف", (Stop, Fr) => "Arrêter", (Stop, _) => "Stop",
+        (DownloadOnce, Ar) => "يُنزَّل مرة واحدة ثم يعمل دون إنترنت", (DownloadOnce, Fr) => "Téléchargé une fois, puis hors ligne", (DownloadOnce, _) => "Downloaded once, then works offline",
+        (OnThisPc, Ar) => "على هذا الحاسوب", (OnThisPc, Fr) => "Sur ce PC", (OnThisPc, _) => "On this PC",
+        (BuiltIn, Ar) => "مدمج، بدون تنزيل", (BuiltIn, Fr) => "Intégré, sans téléchargement", (BuiltIn, _) => "Built in, no download",
         (Practice, Ar) => "وِردي", (Practice, Fr) => "Pratique", (Practice, _) => "Practice",
         (Tasbih, Ar) => "التسبيح", (Tasbih, _) => "Tasbih",
         (FreeCount, Ar) => "عدّ حرّ", (FreeCount, Fr) => "Libre", (FreeCount, _) => "Free count",

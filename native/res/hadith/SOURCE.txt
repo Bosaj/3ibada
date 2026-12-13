@@ -1,0 +1,3 @@
+Forty Hadith of an-Nawawi (Arabic, English, French, Turkish).
+Source: https://github.com/fawazahmed0/hadith-api (The Unlicense, public domain).
+Cleaned by stripping HTML line breaks and a repeated source line in the Arabic text.

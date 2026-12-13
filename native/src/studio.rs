@@ -196,6 +196,7 @@ pub fn draw(c: &Canvas, a: &mut App, w: f32, h: f32) {
     match tab {
         Tab::Today => today(&mut b, a, w, h),
         Tab::Practice => practice(&mut b, a, w, h),
+        Tab::Hadith => hadith(&mut b, a, w, h),
         Tab::Month => month(&mut b, a, w, h),
         Tab::Qibla => qibla(&mut b, a, w, h),
         Tab::Place => place(&mut b, a, w, h),
@@ -220,16 +221,27 @@ fn masthead(b: &mut B, a: &App, w: f32) {
     b.clip = R::new(0.0, 0.0, w, MAST_H);
     let mut x = 228.0;
     let mut under = (0.0, 0.0);
-    for (i, t) in Tab::ALL.into_iter().enumerate() {
-        let label = match t { Tab::Today => K::Today, Tab::Practice => K::Practice, Tab::Month => K::Month, Tab::Qibla => K::Qibla, Tab::Place => K::Place, Tab::Settings => K::Settings };
-        let s = i18n::t(b.lang, label);
-        let tw = measure(s, Ts::new(14.0).medium()) + 26.0;
+    let labels: Vec<&str> = Tab::ALL.iter().map(|t| i18n::t(b.lang, match t {
+        Tab::Today => K::Today, Tab::Practice => K::Practice, Tab::Hadith => K::Hadith, Tab::Month => K::Month,
+        Tab::Qibla => K::Qibla, Tab::Place => K::Place, Tab::Settings => K::Settings,
+    })).collect();
+    // Seven tabs share the space between the wordmark and the city; long languages
+    // tighten the padding first, then the type.
+    let avail = w - 240.0 - x;
+    let n = labels.len() as f32;
+    let text_w = |size: f32| labels.iter().map(|s| measure(s, Ts::new(size).medium())).sum::<f32>();
+    let mut size = 14.0;
+    let mut pad = 26.0;
+    if text_w(size) + pad * n > avail { pad = ((avail - text_w(size)) / n).max(12.0); }
+    if text_w(size) + pad * n > avail { size = 13.0; pad = ((avail - text_w(size)) / n).clamp(10.0, 26.0); }
+    for (i, (t, s)) in Tab::ALL.into_iter().zip(labels).enumerate() {
+        let tw = measure(s, Ts::new(size).medium()) + pad;
         let r = R::new(x, 0.0, tw, MAST_H);
         let hot = b.hit(r, Act::Tab(t));
         let active = a.ui.tab == t;
         let alpha = crate::anim::to(crate::anim::key(("tab", i)), if active { 1.0 } else if hot { 0.95 } else { 0.62 }, 160.0);
-        c.text_a(s, r, Ts::new(14.0).medium().center().rtl(b.rtl), BAND_INK, alpha);
-        if active { under = (x + 13.0, tw - 26.0); }
+        c.text_a(s, r, Ts::new(size).medium().center().rtl(b.rtl), BAND_INK, alpha);
+        if active { under = (x + pad / 2.0, tw - pad); }
         x += tw;
     }
     // The saffron underline glides from the old tab to the new one.
@@ -596,14 +608,18 @@ fn picker_sheet(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
     let c = b.c;
     let area = R::new(0.0, MAST_H, w, h - MAST_H);
     c.fill(area, b.p.bg);
-    let title = match kind { Picker::Arabic => K::ArabicFont, Picker::Latin => K::LatinFont, Picker::Picture => K::Picture };
+    let title = match kind { Picker::Arabic => K::ArabicFont, Picker::Latin => K::LatinFont, Picker::Picture => K::Picture, Picker::Sound => K::Sound };
     b.clip = area;
     b.txt(i18n::t(b.lang, title), R::new(32.0, MAST_H + 14.0, w - 200.0, 36.0), Ts::new(22.0).bold().serif(), b.p.ink);
-    let _ = b.button_auto(w - 32.0, MAST_H + 16.0, i18n::t(b.lang, K::Close), Act::ClosePicker, true);
+    let bx = b.button_auto(w - 32.0, MAST_H + 16.0, i18n::t(b.lang, K::Close), Act::ClosePicker, true);
+    if kind == Picker::Sound {
+        let test = if crate::sound::playing() { K::Stop } else { K::Test };
+        let _ = b.button_auto(bx, MAST_H + 16.0, i18n::t(b.lang, test), Act::TestSound, false);
+    }
     let list = R::new(32.0, MAST_H + 64.0, w - 64.0, h - MAST_H - 76.0);
     c.hline(list.x, list.right(), list.y - 0.5, b.p.ink);
-    let row_h = if kind == Picker::Picture { 88.0 } else { 52.0 };
-    let n = if kind == Picker::Picture { crate::pictures::PICS.len() + 2 } else { a.ui.font_list.len() + 1 };
+    let row_h = match kind { Picker::Picture => 88.0, Picker::Sound => 64.0, _ => 52.0 };
+    let n = match kind { Picker::Picture => crate::pictures::PICS.len() + 2, Picker::Sound => SOUNDS.len(), _ => a.ui.font_list.len() + 1 };
     a.ui.picker_scroll = a.ui.picker_scroll.clamp(0.0, (n as f32 * row_h - list.h).max(0.0));
     b.clip = list;
     c.clip(list);
@@ -619,6 +635,7 @@ fn picker_sheet(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
                 let sel = match v { -2 => a.s.picture == "none", -1 => a.s.picture == "daily", k => a.s.picture == crate::pictures::PICS[k as usize].id };
                 (Act::PickPicture(v), sel)
             }
+            Picker::Sound => (Act::SoundMode(SOUNDS[i]), a.s.sound == SOUNDS[i]),
             _ => {
                 let cur = if kind == Picker::Arabic { &a.s.arabic_font } else { &a.s.latin_font };
                 let sel = if i == 0 { cur.is_empty() } else { *cur == a.ui.font_list[i - 1] };
@@ -647,6 +664,20 @@ fn picker_sheet(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
                 b.txt(&title, R::new(thumb.right() + 16.0, r.y + 14.0, r.w - 170.0, 30.0), Ts::new(16.0).medium(), b.p.ink);
                 c.text(&sub, R::new(thumb.right() + 16.0, r.y + 44.0, r.w - 170.0, 22.0), Ts::new(11.5), b.p.muted);
             }
+            Picker::Sound => {
+                let snd = SOUNDS[i];
+                b.txt(i18n::t(b.lang, sound_key(snd)), R::new(r.x + 22.0, r.y + 8.0, r.w - 44.0, 28.0), Ts::new(15.0).medium(), b.p.ink);
+                let sub = match crate::sound::track(snd) {
+                    Some(t) => {
+                        let state = if crate::sound::path(t).exists() { i18n::t(b.lang, K::OnThisPc).to_string() } else { format!("{} · {:.1} MB", i18n::t(b.lang, K::DownloadOnce), t.mb) };
+                        format!("{} · {}", state, t.credit)
+                    }
+                    None if snd == Sound::Custom => a.s.custom_sound.as_deref().map(|p| p.rsplit('\\').next().unwrap_or(p).to_string()).unwrap_or_else(|| i18n::t(b.lang, K::FileNone).to_string()),
+                    None if snd == Sound::Silent => String::new(),
+                    None => i18n::t(b.lang, K::BuiltIn).to_string(),
+                };
+                b.txt(&sub, R::new(r.x + 22.0, r.y + 34.0, r.w - 44.0, 22.0), Ts::new(11.5), b.p.muted);
+            }
             _ => {
                 let rtl = kind == Picker::Arabic;
                 let sample = if rtl { sample_ar } else { sample_la };
@@ -664,6 +695,88 @@ fn picker_sheet(b: &mut B, a: &mut App, w: f32, h: f32, kind: Picker) {
         }
     }
     c.unclip();
+}
+
+// ---- Sounds -----------------------------------------------------------------------------
+
+/// The sound picker, in the order it lists them.
+const SOUNDS: [Sound; 8] = [Sound::AdhanCasablanca, Sound::AdhanFakhri, Sound::AdhanCalm, Sound::Quran, Sound::Melodic, Sound::Chime, Sound::Custom, Sound::Silent];
+
+fn sound_key(s: Sound) -> K {
+    match s {
+        Sound::Melodic => K::SoundMelodic, Sound::Chime => K::SoundChime, Sound::Custom => K::SoundCustom, Sound::Silent => K::SoundSilent,
+        Sound::AdhanCasablanca => K::AdhanCasablanca, Sound::AdhanFakhri => K::AdhanFakhri, Sound::AdhanCalm => K::AdhanCalm, Sound::Quran => K::QuranFatiha,
+    }
+}
+
+// ---- Hadith -----------------------------------------------------------------------------
+
+/// The largest of the sizes whose wrapped text fits the column, else the smallest.
+fn fit(text: &str, sizes: &[f32], style: impl Fn(f32) -> Ts, col: R) -> Ts {
+    for &s in sizes {
+        let ts = style(s);
+        if crate::gfx::measure_h(text, ts, col.w) <= col.h { return ts.wrap(); }
+    }
+    style(*sizes.last().unwrap_or(&12.0)).wrap()
+}
+
+fn hadith(b: &mut B, a: &App, w: f32, h: f32) {
+    let c = b.c;
+    let lang = b.lang;
+    let n = crate::hadith::count();
+    if n == 0 { return; }
+    let today = crate::hadith::of_day(a.now.date.days());
+    let i = a.ui.hadith.unwrap_or(today).min(n - 1);
+    let top = MAST_H + 20.0;
+
+    // Header: which hadith, and the way through the collection.
+    let kicker = if i == today { K::HadithOfDay } else { K::Hadith };
+    b.txt(&i18n::t(lang, kicker).to_uppercase(), R::new(32.0, top, 400.0, 20.0), Ts::new(11.0).bold(), b.p.muted);
+    let title_ts = if b.rtl { Ts::new(19.0).bold() } else { Ts::new(22.0).bold().serif() };
+    b.txt(i18n::t(lang, K::Nawawi), R::new(32.0, top + 18.0, w - 360.0, 36.0), title_ts, b.p.ink);
+    let (next, prev) = if b.rtl { ("‹", "›") } else { ("›", "‹") };
+    let mut bx = b.button_auto(w - 32.0, top + 12.0, next, Act::HadithStep(1), false);
+    let num = format!("{} / {}", i + 1, n);
+    let nw = measure(&num, Ts::new(14.0).display().medium()) + 16.0;
+    c.text(&num, R::new(bx - nw + 8.0, top + 9.0, nw, 36.0), Ts::new(14.0).display().medium().center(), b.p.ink);
+    bx -= nw + 4.0;
+    bx = b.button_auto(bx, top + 12.0, prev, Act::HadithStep(-1), false);
+    if i != today { let _ = b.button_auto(bx - 4.0, top + 12.0, i18n::t(lang, K::Today), Act::HadithStep(0), true); }
+
+    // The card: Arabic on its own in the Arabic interface; elsewhere Arabic on the
+    // right, the translation on the left.
+    let card = R::new(32.0, top + 64.0, w - 64.0, h - top - 64.0 - 52.0);
+    c.round_fill(card, CARD_R, b.p.panel);
+    c.round_stroke(card, CARD_R, b.p.rule, 1.0);
+    let enter = crate::anim::pulse(crate::anim::key("hadith"), 0.0);
+    let layer = if enter < 1.0 { c.push_fade(enter) } else { None };
+    let ar = crate::hadith::arabic(i);
+    // Under the mirrored Arabic layout, "left" lands on the right edge.
+    let rt = b.rtl;
+    let arabic_style = move |s: f32| { let t = Ts::new(s).arabic().rtl(true); if rt { t } else { t.right() } };
+    let ar_sizes = [30.0, 28.0, 26.0, 24.0, 22.0, 20.0, 18.0, 17.0, 16.0, 15.0, 14.0];
+    match crate::hadith::translation(i, lang) {
+        None => {
+            let col = card.inset(28.0);
+            c.text(ar, col, fit(ar, &ar_sizes, arabic_style, col), b.p.ink);
+        }
+        Some((tr, fallback)) => {
+            let inner = card.inset(28.0);
+            let colw = (inner.w - 40.0) / 2.0;
+            let right = R::new(inner.right() - colw, inner.y, colw, inner.h);
+            let mut left = R::new(inner.x, inner.y, colw, inner.h);
+            c.line(inner.x + colw + 20.0, inner.y + 4.0, inner.x + colw + 20.0, inner.bottom() - 4.0, b.p.rule, 1.0);
+            c.text(ar, right, fit(ar, &ar_sizes, arabic_style, right), b.p.ink);
+            if fallback {
+                b.txt(&i18n::t(lang, K::InEnglish).to_uppercase(), R::new(left.x, left.y - 4.0, left.w, 18.0), Ts::new(10.5).bold(), b.p.muted);
+                left = R::new(left.x, left.y + 20.0, left.w, left.h - 20.0);
+            }
+            let sizes = [19.0, 18.0, 17.0, 16.0, 15.0, 14.0, 13.5, 13.0, 12.5, 12.0, 11.5];
+            c.text(tr, left, fit(tr, &sizes, |s| Ts::new(s), left), b.p.ink);
+        }
+    }
+    if layer.is_some() { c.pop_fade(); }
+    b.txt(&format!("← →  ·  Hadith API (fawazahmed0) · public domain"), R::new(32.0, h - 44.0, w - 64.0, 24.0), Ts::new(11.0), b.p.muted);
 }
 
 // ---- Practice ---------------------------------------------------------------------------
@@ -855,18 +968,16 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
     b.section(x, y, colw, i18n::t(lg, K::Notifications)); y += 24.0;
     let alerts_h = 88.0;
     let end = y + b.card(x, y, colw, &[rh, rh, rh, alerts_h]);
-    b.seg(R::new(x, y, colw, rh), i18n::t(lg, K::Sound), &[
-        (i18n::t(lg, K::SoundMelodic).into(), Act::SoundMode(Sound::Melodic), s.sound == Sound::Melodic),
-        (i18n::t(lg, K::SoundChime).into(), Act::SoundMode(Sound::Chime), s.sound == Sound::Chime),
-        (i18n::t(lg, K::SoundCustom).into(), Act::SoundMode(Sound::Custom), s.sound == Sound::Custom),
-        (i18n::t(lg, K::SoundSilent).into(), Act::SoundMode(Sound::Silent), s.sound == Sound::Silent),
-    ]); y += rh;
+    b.choice(R::new(x, y, colw, rh), i18n::t(lg, K::Sound), i18n::t(lg, sound_key(s.sound)), Act::OpenPicker(Picker::Sound)); y += rh;
     let mut bx = x + colw - PAD;
-    bx = b.button_auto(bx, y + 11.0, i18n::t(lg, K::Test), Act::TestSound, false);
+    let test = if crate::sound::playing() { K::Stop } else { K::Test };
+    bx = b.button_auto(bx, y + 11.0, i18n::t(lg, test), Act::TestSound, false);
     if s.sound == Sound::Custom {
         bx = b.button_auto(bx, y + 11.0, i18n::t(lg, K::Choose), Act::ChooseSound, false);
         let file = s.custom_sound.as_deref().map(|p| p.rsplit('\\').next().unwrap_or(p)).unwrap_or(i18n::t(lg, K::FileNone));
         b.txt(file, R::new(x + PAD, y, (bx - x - PAD * 2.0).max(40.0), rh), Ts::new(12.0), b.p.muted);
+    } else if crate::shell::sound_busy() {
+        b.txt(i18n::t(lg, K::Downloading), R::new(x + PAD, y, (bx - x - PAD * 2.0).max(40.0), rh), Ts::new(12.0), b.p.muted);
     }
     y += rh;
     b.stepper(R::new(x, y, colw, rh), i18n::t(lg, K::Reminder), &format!("{}", s.reminder_min), Act::Reminder(-5), Act::Reminder(5)); y += rh;

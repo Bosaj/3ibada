@@ -196,10 +196,22 @@ pub fn foreground_is_fullscreen(ignore: &[HWND]) -> bool {
     unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() || ignore.contains(&fg) || fg == GetDesktopWindow() || fg == GetShellWindow() { return false; }
-        if let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) { if fg == tray { return false; } }
+        // Shell surfaces cover the whole screen but are not full-screen apps: the desktop
+        // (WorkerW, Progman), Start, search, Task View and Alt+Tab. Treating them as
+        // full screen hid the pill whenever the user clicked the desktop.
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(fg, &mut cls) as usize;
+        let class = String::from_utf16_lossy(&cls[..n]);
+        const SHELL: [&str; 10] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "WorkerW", "Progman", "Windows.UI.Core.CoreWindow",
+            "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskSwitcherWnd", "ForegroundStaging", "NotifyIconOverflowWindow"];
+        if SHELL.contains(&class.as_str()) { return false; }
         let mut r = RECT::default();
         if GetWindowRect(fg, &mut r).is_err() { return false; }
         let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+        // Only a full-screen app on the taskbar's own monitor hides the pill.
+        if let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) {
+            if MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST) != mon { return false; }
+        }
         let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
         if !GetMonitorInfoW(mon, &mut mi).as_bool() { return false; }
         r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom

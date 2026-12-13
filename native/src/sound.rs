@@ -1,5 +1,6 @@
-//! Adhan sound: a synthesised Hijaz-flavoured chime (no audio assets in the binary)
-//! or a user file. WAV plays through PlaySound, MP3 and others through MCI.
+//! Adhan sound: a synthesised Hijaz-flavoured chime (no audio assets in the binary),
+//! a recorded adhan or Qur'an recitation downloaded once and cached, or a user file.
+//! WAV plays through PlaySound, MP3 and others through MCI.
 use crate::model::Sound;
 use crate::win::wide;
 use std::f64::consts::PI;
@@ -7,6 +8,68 @@ use std::sync::OnceLock;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::Media::Multimedia::mciSendStringW;
+
+/// A recording fetched on first use. All are free to redistribute.
+pub struct Track { pub sound: Sound, pub id: &'static str, pub url: &'static str, pub credit: &'static str, pub mb: f32 }
+
+pub const TRACKS: [Track; 4] = [
+    Track { sound: Sound::AdhanCasablanca, id: "adhan-hassan2", mb: 2.9,
+        url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9c/Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav/Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav.mp3",
+        credit: "Fraguando · CC BY-SA 4.0 · Wikimedia Commons" },
+    Track { sound: Sound::AdhanFakhri, id: "adhan-fakhri", mb: 2.5,
+        url: "https://upload.wikimedia.org/wikipedia/commons/2/27/Call_to_prayer_by_Sabah_Fakhry.mp3",
+        credit: "Public domain · Wikimedia Commons" },
+    Track { sound: Sound::AdhanCalm, id: "adhan-calm", mb: 1.8,
+        url: "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b0/Beautiful_adhan.ogg/Beautiful_adhan.ogg.mp3",
+        credit: "Adam-synagda · CC0 · Wikimedia Commons" },
+    Track { sound: Sound::Quran, id: "quran-fatiha-alafasy", mb: 0.8,
+        url: "https://server8.mp3quran.net/afs/001.mp3",
+        credit: "mp3quran.net" },
+];
+
+pub fn track(s: Sound) -> Option<&'static Track> { TRACKS.iter().find(|t| t.sound == s) }
+
+pub fn path(t: &Track) -> std::path::PathBuf { crate::settings::data_dir().join("sounds").join(format!("{}.mp3", t.id)) }
+
+/// True when the sound can play now: built in, or its recording is on disk.
+pub fn ready(s: Sound) -> bool { track(s).map(|t| path(t).exists()).unwrap_or(true) }
+
+/// Fetch a recording. Blocking; call from a worker thread.
+pub fn download(t: &Track) -> bool {
+    let Some(bytes) = crate::win::http_bytes(t.url) else { return false };
+    // An MP3 starts with an ID3 tag or an MPEG frame sync; anything else is an error page.
+    let mp3 = bytes.starts_with(b"ID3") || (bytes.len() > 1 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0);
+    if bytes.len() < 100_000 || !mp3 { return false; }
+    let p = path(t);
+    if let Some(dir) = p.parent() { let _ = std::fs::create_dir_all(dir); }
+    let tmp = p.with_extension("part");
+    std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &p).is_ok()
+}
+
+/// True while a recording (or a long user file) is still playing.
+pub fn playing() -> bool {
+    let mut buf = [0u16; 32];
+    let r = unsafe { mciSendStringW(w!("status adhan mode"), Some(&mut buf), None) };
+    if r != 0 { return false; }
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..n]) == "playing"
+}
+
+fn play_file(path: &str) {
+    stop();
+    let lower = path.to_lowercase();
+    if lower.ends_with(".wav") {
+        let p = wide(path);
+        unsafe { let _ = PlaySoundW(PCWSTR(p.as_ptr()), None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT); }
+    } else {
+        let kind = if lower.ends_with(".mp3") { " type mpegvideo" } else { "" };
+        let open = wide(&format!("open \"{path}\"{kind} alias adhan"));
+        unsafe {
+            let _ = mciSendStringW(PCWSTR(open.as_ptr()), None, None);
+            let _ = mciSendStringW(w!("play adhan"), None, None);
+        }
+    }
+}
 
 static CHIME: OnceLock<Vec<u8>> = OnceLock::new();
 static MELODIC: OnceLock<Vec<u8>> = OnceLock::new();
@@ -62,21 +125,15 @@ pub fn play(mode: Sound, custom: Option<&str>) {
     match mode {
         Sound::Silent => {}
         Sound::Custom => {
-            if let Some(path) = custom.filter(|p| std::path::Path::new(p).exists()) {
-                stop();
-                if path.to_lowercase().ends_with(".wav") {
-                    let p = wide(path);
-                    unsafe { let _ = PlaySoundW(PCWSTR(p.as_ptr()), None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT); }
-                } else {
-                    let open = wide(&format!("open \"{path}\" alias adhan"));
-                    unsafe {
-                        let _ = mciSendStringW(PCWSTR(open.as_ptr()), None, None);
-                        let _ = mciSendStringW(w!("play adhan"), None, None);
-                    }
-                }
-                return;
-            }
+            if let Some(path) = custom.filter(|p| std::path::Path::new(p).exists()) { play_file(path); return; }
             play(Sound::Melodic, None);
+        }
+        Sound::AdhanCasablanca | Sound::AdhanFakhri | Sound::AdhanCalm | Sound::Quran => {
+            // Not downloaded yet (first run, offline): the built-in melody stands in.
+            match track(mode).map(path).filter(|p| p.exists()) {
+                Some(p) => play_file(&p.to_string_lossy()),
+                None => play(Sound::Melodic, None),
+            }
         }
         Sound::Chime | Sound::Melodic => {
             let cell = if mode == Sound::Melodic { &MELODIC } else { &CHIME };

@@ -58,10 +58,13 @@ pub struct Ts {
     pub font: Font,
     pub align: Align,
     pub rtl: bool,
+    /// Wrap words and align to the top: running text such as a hadith.
+    pub wrap: bool,
 }
 
 impl Ts {
-    pub fn new(size: f32) -> Ts { Ts { size, weight: 400, font: Font::Body, align: Align::Left, rtl: false } }
+    pub fn new(size: f32) -> Ts { Ts { size, weight: 400, font: Font::Body, align: Align::Left, rtl: false, wrap: false } }
+    pub fn wrap(mut self) -> Ts { self.wrap = true; self }
     pub fn bold(mut self) -> Ts { self.weight = 600; self }
     pub fn medium(mut self) -> Ts { self.weight = 500; self }
     pub fn light(mut self) -> Ts { self.weight = 300; self }
@@ -73,7 +76,7 @@ impl Ts {
     pub fn right(mut self) -> Ts { self.align = Align::Right; self }
     pub fn rtl(mut self, on: bool) -> Ts { self.rtl = on; self }
     /// In RTL text, "left" means the start edge, which is the right side.
-    fn key(&self) -> (u32, i32, Font, Align, bool) { ((self.size * 10.0) as u32, self.weight, self.font, self.align, self.rtl) }
+    fn key(&self) -> (u32, i32, Font, Align, bool, bool) { ((self.size * 10.0) as u32, self.weight, self.font, self.align, self.rtl, self.wrap) }
 }
 
 /// Bouazzi Maghribi (SIL Open Font License 1.1, see res/fonts/OFL.txt), compiled into
@@ -159,7 +162,7 @@ pub struct Gfx {
     fonts_version: u32,
     arabic: String,
     latin: String,
-    formats: HashMap<(u32, i32, Font, Align, bool), IDWriteTextFormat>,
+    formats: HashMap<(u32, i32, Font, Align, bool, bool), IDWriteTextFormat>,
 }
 
 thread_local! { static GFX: RefCell<Option<Gfx>> = const { RefCell::new(None) }; }
@@ -274,8 +277,13 @@ impl Gfx {
                 (Align::Right, false) | (Align::Left, true) => DWRITE_TEXT_ALIGNMENT_TRAILING,
             };
             let _ = fmt.SetTextAlignment(a);
-            let _ = fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-            let _ = fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            if ts.wrap {
+                let _ = fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+                let _ = fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+            } else {
+                let _ = fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+                let _ = fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            }
             if ts.rtl { let _ = fmt.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT); }
         }
         self.formats.insert(key, fmt.clone());
@@ -292,6 +300,21 @@ pub fn measure(text: &str, ts: Ts) -> f32 {
             let mut m = DWRITE_TEXT_METRICS::default();
             let _ = layout.GetMetrics(&mut m);
             m.width
+        }
+    })
+}
+
+/// Height of wrapped text laid out in a column of the given width.
+pub fn measure_h(text: &str, ts: Ts, width: f32) -> f32 {
+    let ts = ts.wrap();
+    with_gfx(|g| {
+        let fmt = g.format(&ts);
+        let wide: Vec<u16> = text.encode_utf16().collect();
+        unsafe {
+            let Ok(layout) = g.dw.CreateTextLayout(&wide, &fmt, width.max(1.0), 100_000.0) else { return 0.0 };
+            let mut m = DWRITE_TEXT_METRICS::default();
+            let _ = layout.GetMetrics(&mut m);
+            m.height
         }
     })
 }
@@ -379,6 +402,116 @@ impl Surface {
             }
         }
     }
+}
+
+/// A window drawn with per-pixel alpha: Direct2D renders into a 32-bit DIB with
+/// premultiplied alpha, and UpdateLayeredWindow composes it over whatever is behind,
+/// so the taskbar shows through the empty parts. The window needs WS_EX_LAYERED.
+pub struct Layered {
+    hwnd: HWND,
+    rt: Option<ID2D1DCRenderTarget>,
+    brush: Option<ID2D1SolidColorBrush>,
+    dc: windows::Win32::Graphics::Gdi::HDC,
+    bmp: windows::Win32::Graphics::Gdi::HBITMAP,
+    old: windows::Win32::Graphics::Gdi::HGDIOBJ,
+    dib: (u32, u32),
+    pub dpi: f32,
+    pub px: (u32, u32),
+}
+
+impl Layered {
+    pub fn new(hwnd: HWND) -> Layered {
+        Layered { hwnd, rt: None, brush: None, dc: Default::default(), bmp: Default::default(), old: Default::default(), dib: (0, 0), dpi: 96.0, px: (0, 0) }
+    }
+
+    pub fn set_dpi(&mut self, dpi: u32) {
+        if (self.dpi - dpi as f32).abs() > 0.5 { self.dpi = dpi as f32; self.rt = None; self.brush = None; }
+    }
+
+    pub fn resize(&mut self, w: u32, h: u32) { self.px = (w.max(1), h.max(1)); }
+
+    pub fn dip(&self) -> (f32, f32) { (self.px.0 as f32 * 96.0 / self.dpi, self.px.1 as f32 * 96.0 / self.dpi) }
+
+    fn free_dib(&mut self) {
+        use windows::Win32::Graphics::Gdi::*;
+        unsafe {
+            if !self.dc.is_invalid() {
+                SelectObject(self.dc, self.old);
+                let _ = DeleteObject(self.bmp.into());
+                let _ = DeleteDC(self.dc);
+            }
+        }
+        self.dc = Default::default();
+        self.dib = (0, 0);
+    }
+
+    fn ensure(&mut self) -> bool {
+        use windows::Win32::Graphics::Gdi::*;
+        let (w, h) = self.px;
+        if w == 0 || h == 0 { return false; }
+        if self.dib != (w, h) {
+            self.free_dib();
+            unsafe {
+                let dc = CreateCompatibleDC(None);
+                if dc.is_invalid() { return false; }
+                let bi = BITMAPINFO {
+                    bmiHeader: BITMAPINFOHEADER {
+                        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                        biWidth: w as i32, biHeight: -(h as i32), biPlanes: 1, biBitCount: 32,
+                        biCompression: BI_RGB.0, ..Default::default()
+                    },
+                    ..Default::default()
+                };
+                let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+                let Ok(bmp) = CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0) else { let _ = DeleteDC(dc); return false };
+                self.old = SelectObject(dc, bmp.into());
+                self.dc = dc;
+                self.bmp = bmp;
+                self.dib = (w, h);
+            }
+        }
+        if self.rt.is_none() {
+            let props = D2D1_RENDER_TARGET_PROPERTIES {
+                r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+                dpiX: self.dpi,
+                dpiY: self.dpi,
+                usage: D2D1_RENDER_TARGET_USAGE_NONE,
+                minLevel: D2D1_FEATURE_LEVEL_DEFAULT,
+            };
+            let Ok(rt) = with_gfx(|g| unsafe { g.d2d.CreateDCRenderTarget(&props) }) else { return false };
+            unsafe { rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE); }
+            self.brush = unsafe { rt.CreateSolidColorBrush(&color(0, 1.0), None).ok() };
+            self.rt = Some(rt);
+        }
+        self.brush.is_some()
+    }
+
+    /// Draw and show the window at screen position (x, y).
+    pub fn draw(&mut self, x: i32, y: i32, f: impl FnOnce(&Canvas)) {
+        use windows::Win32::Graphics::Gdi::*;
+        use windows::Win32::UI::WindowsAndMessaging::{UpdateLayeredWindow, ULW_ALPHA};
+        if !self.ensure() { return; }
+        let (rt, brush) = (self.rt.clone().unwrap(), self.brush.clone().unwrap());
+        let (w, h) = self.px;
+        unsafe {
+            let rc = RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 };
+            if rt.BindDC(self.dc, &rc).is_err() { self.rt = None; return; }
+            rt.BeginDraw();
+            rt.Clear(Some(&D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }));
+            f(&Canvas { rt: &rt, brush: &brush, mirror: std::cell::Cell::new(0.0) });
+            if rt.EndDraw(None, None).is_err() { self.rt = None; self.brush = None; return; }
+            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+            let pos = POINT { x, y };
+            let size = SIZE { cx: w as i32, cy: h as i32 };
+            let src = POINT { x: 0, y: 0 };
+            let _ = UpdateLayeredWindow(self.hwnd, None, Some(&pos), Some(&size), Some(self.dc), Some(&src), COLORREF(0), Some(&blend), ULW_ALPHA);
+        }
+    }
+}
+
+impl Drop for Layered {
+    fn drop(&mut self) { self.free_dib(); }
 }
 
 /// Drawing surface. With a mirror width set (right-to-left layouts), every x coordinate

@@ -184,7 +184,7 @@ impl Location {
 pub enum Theme { Light, Dark, System }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum Sound { Chime, Melodic, Custom, Silent }
+pub enum Sound { Chime, Melodic, Custom, Silent, AdhanCasablanca, AdhanFakhri, AdhanCalm, Quran }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum LockPlace { Right, Left }

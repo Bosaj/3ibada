@@ -17,9 +17,11 @@ pub const WM_ONLINE: u32 = WM_APP + 13;
 
 pub const WM_LOCKDONE: u32 = WM_APP + 14;
 pub const WM_PICTURE: u32 = WM_APP + 15;
+/// A recorded adhan finished downloading.
+pub const WM_SOUND: u32 = WM_APP + 16;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Picker { Arabic, Latin, Picture }
+pub enum Picker { Arabic, Latin, Picture, Sound }
 
 pub const T_TICK: usize = 1;
 pub const T_RETRY: usize = 2;
@@ -27,12 +29,14 @@ pub const T_BANNER: usize = 3;
 pub const T_LAYOUT: usize = 4;
 /// Studio frame timer: runs only while an animation is moving.
 pub const T_ANIM: usize = 5;
+/// One-shot: put the pill back above the taskbar after the taskbar took focus.
+pub const T_ZORDER: usize = 6;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tab { Today, Practice, Month, Qibla, Place, Settings }
+pub enum Tab { Today, Practice, Hadith, Month, Qibla, Place, Settings }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [Tab::Today, Tab::Practice, Tab::Month, Tab::Qibla, Tab::Place, Tab::Settings];
+    pub const ALL: [Tab; 7] = [Tab::Today, Tab::Practice, Tab::Hadith, Tab::Month, Tab::Qibla, Tab::Place, Tab::Settings];
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -88,6 +92,11 @@ pub enum Act {
     CountReset,
     /// true: 33 · 33 · 34 after-prayer sequence; false: free count in rounds of 33.
     TasbihSeq(bool),
+    /// Step through the hadith collection; 0 goes back to the hadith of the day.
+    HadithStep(i32),
+    /// Banner buttons.
+    BannerMute,
+    BannerClose,
 }
 
 #[derive(Clone, Copy)]
@@ -111,9 +120,12 @@ pub struct Ui {
     pub picker_scroll: f32,
     pub tasbih: u32,
     pub tasbih_seq: bool,
+    /// Hadith being read; None follows the hadith of the day.
+    pub hadith: Option<usize>,
 }
 
-pub struct Banner { pub title: String, pub minute: u16, pub sub: String }
+/// `sound`: a sound is playing for this banner, so it shows a mute button.
+pub struct Banner { pub title: String, pub minute: u16, pub sub: String, pub sound: bool }
 
 pub struct App {
     pub s: Settings,
@@ -165,7 +177,7 @@ pub fn init(first_run: bool) {
         last_minute: now.abs() / 60,
         ui: Ui {
             tab: Tab::Today, hits: Vec::new(), hover: None, scroll: [0.0; 3], content_h: [0.0; 3], query: String::new(),
-            results: (0..crate::cities::CITIES.len()).collect(), online: Vec::new(), month, status: String::new(), edit: HWND::default(), picker: None, font_list: Vec::new(), picker_scroll: 0.0, tasbih: 0, tasbih_seq: true,
+            results: (0..crate::cities::CITIES.len()).collect(), online: Vec::new(), month, status: String::new(), edit: HWND::default(), picker: None, font_list: Vec::new(), picker_scroll: 0.0, tasbih: 0, tasbih_seq: true, hadith: None,
         },
         pc_offset, first_run, last_lock: None, log: crate::log::Log::load(),
     };
