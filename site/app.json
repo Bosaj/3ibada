@@ -124,6 +124,10 @@
     {
       "en": "Settings and the monthly timetable are kept in your user folder (LocalAppData).",
       "fr": "Les réglages et les horaires du mois sont gardés dans votre dossier utilisateur (LocalAppData)."
+    },
+    {
+      "en": "Code signing: free code signing provided by SignPath.io, certificate by SignPath Foundation (being set up). Signed builds are made by GitHub Actions straight from the public source code. Policy: github.com/Bosaj/3ibada/blob/main/CODE_SIGNING.md",
+      "fr": "Signature du code : signature gratuite fournie par SignPath.io, certificat de la SignPath Foundation (en cours de mise en place). Les versions signées sont compilées par GitHub Actions directement depuis le code source public. Politique : github.com/Bosaj/3ibada/blob/main/CODE_SIGNING.md"
     }
   ],
   "screenshots": [

@@ -112,4 +112,4 @@ Arabic is set in **Bouazzi Maghribi** by Alef Type Foundry ([source](https://git
 
 ## Code signing
 
-Release builds are made by GitHub Actions from this repository and, once approved, signed through the SignPath Foundation. See [CODE_SIGNING.md](CODE_SIGNING.md).
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (application in progress). Release builds are made by GitHub Actions from this repository. See [CODE_SIGNING.md](CODE_SIGNING.md).
