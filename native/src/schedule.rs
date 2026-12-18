@@ -99,9 +99,21 @@ impl Store {
     pub fn month(&mut self, loc: &Location, y: i32, m: u8, pc_offset_min: Option<i32>) -> Vec<Day> {
         let base = self.cached(loc, y, m).unwrap_or_else(|| offline_month(loc, y, m, pc_offset_min));
         let hijri: &[HijriEntry] = if loc.morocco { &self.hijri } else { &[] };
+        // Habous publishes one timetable, with the majority Asr. For a user who follows the
+        // Hanafi school, move Asr later by the gap the astronomical formulas give for that day.
+        let hanafi = (loc.asr_hanafi).then(|| {
+            let std = Location { asr_hanafi: false, offsets: [0; PRAYERS], ..loc.clone() };
+            let han = Location { asr_hanafi: true, ..std.clone() };
+            (std, han)
+        });
         base.into_iter()
             .map(|mut d| {
                 if let Some(h) = habous::resolve_hijri(d.date, hijri) { d.hijri = h; }
+                if let (Some((std, han)), Source::Habous) = (&hanafi, d.source) {
+                    let a = Prayer::Asr.idx();
+                    let gap = astro::calculate_day(d.date, han, pc_offset_min).t[a] as i32 - astro::calculate_day(d.date, std, pc_offset_min).t[a] as i32;
+                    d.t[a] = (d.t[a] as i32 + gap).clamp(0, 1439) as u16;
+                }
                 d.with_offsets(&loc.offsets)
             })
             .collect()
@@ -226,6 +238,27 @@ mod tests {
         let mut store = Store::new(dir.clone());
         assert!(store.cached(&loc, 2026, 3).is_some());
         assert!(store.needs_network(&loc, 2026, 3));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hanafi_moves_ministry_asr_later() {
+        let dir = temp_dir("hanafi");
+        let loc = Location::default();
+        let js = r#"var data = {"annee":2026,"mois":12,"villes":[{"c":58,"h":[["05:43","07:13","12:25","15:04","17:27","18:45"]]}]};"#;
+        let days = habous::parse_month(js, 58, None);
+        let mut store = Store::new(dir.clone());
+        store.insert(&loc, 2026, 12, days.clone());
+        let std = store.month(&loc, 2026, 12, None)[0];
+        let han_loc = Location { asr_hanafi: true, ..loc.clone() };
+        store.insert(&han_loc, 2026, 12, days);
+        let han = store.month(&han_loc, 2026, 12, None)[0];
+        let a = Prayer::Asr.idx();
+        assert_eq!(std.t[a], 15 * 60 + 4); // the Ministry's own time
+        let gap = han.t[a] as i32 - std.t[a] as i32;
+        assert!((20..=90).contains(&gap), "Hanafi Asr gap {gap} min");
+        // Only Asr moves.
+        for i in [0, 1, 2, 4, 5] { assert_eq!(std.t[i], han.t[i]); }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

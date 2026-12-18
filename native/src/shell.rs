@@ -726,11 +726,12 @@ pub fn apply(act: Act) {
             Act::Reminder(d) => a.s.reminder_min = step(a.s.reminder_min as i32, d, 0, 60) as u32,
             Act::Alert(i) => a.s.alerts[i] = !a.s.alerts[i],
             Act::Method(m) => { a.s.location.method = m; fx.reload = true; }
-            Act::Asr(h) => { a.s.location.asr_hanafi = h; fx.reload = true; }
+            Act::Madhab(m) => { a.s.set_madhab(m); fx.reload = true; }
             Act::Offset(i, d) => { a.s.location.offsets[i] = step(a.s.location.offsets[i] as i32, d, -30, 30) as i16; fx.reload = true; }
             Act::City(i) => { a.s.location = catalog::city_location(&crate::cities::CITIES[i], &a.s.location); fx.reload = true; }
             Act::World(i) => {
-                if let Some(l) = a.ui.online.get(i).cloned() { a.s.location = Location { offsets: a.s.location.offsets, ..l }; fx.reload = true; }
+                // Keep the user's school and minute adjustments when moving to another city.
+                if let Some(l) = a.ui.online.get(i).cloned() { a.s.location = Location { offsets: a.s.location.offsets, asr_hanafi: a.s.location.asr_hanafi, ..l }; fx.reload = true; }
             }
             Act::SearchOnline => fx.online = Some(a.ui.query.clone()),
             Act::MonthStep(d) => {

@@ -48,8 +48,14 @@ impl<'a, 'b> B<'a, 'b> {
     /// Interface text. In Arabic, strings with Arabic letters read right to left in the
     /// Arabic face; Latin-only strings (language codes, file names) keep Segoe UI.
     fn txt(&self, s: &str, r: R, ts: Ts, c: Rgb) {
+        self.c.text(s, r, self.style_for(s, ts), c);
+    }
+
+    /// The style `txt` really draws with: Arabic text in RTL gets the Arabic font, which is
+    /// wider, so measure with this too.
+    fn style_for(&self, s: &str, ts: Ts) -> Ts {
         let arabic = s.chars().any(|ch| ('\u{0600}'..='\u{06FF}').contains(&ch));
-        self.c.text(s, r, ts.rtl(self.rtl && ts.font == Font::Body && arabic), c);
+        ts.rtl(self.rtl && ts.font == Font::Body && arabic)
     }
 
     /// Hover as an eased 0..1 amount, keyed by where the control sits, so colours
@@ -120,7 +126,7 @@ impl<'a, 'b> B<'a, 'b> {
 
     fn seg(&mut self, row: R, label: &str, items: &[(String, Act, bool)]) {
         self.txt(label, R::new(row.x + PAD, row.y, row.w * 0.4, row.h), Ts::new(14.0), self.p.ink);
-        let widths: Vec<f32> = items.iter().map(|(s, _, _)| (measure(s, Ts::new(12.5).medium()) + 24.0).max(52.0)).collect();
+        let widths: Vec<f32> = items.iter().map(|(s, _, _)| (measure(s, self.style_for(s, Ts::new(12.5).medium())) + 24.0).max(52.0)).collect();
         let total: f32 = widths.iter().sum::<f32>() + 6.0;
         let group = R::new(row.right() - total - PAD + 4.0, row.y + (row.h - 36.0) / 2.0, total, 36.0);
         self.well(group, 0.0);
@@ -614,12 +620,21 @@ fn place(b: &mut B, a: &mut App, w: f32, h: f32) {
         }
         y += 14.0;
     }
+    // All four schools, for every place: the user decides. Maliki, Shafi'i and Hanbali share
+    // one Asr time; Hanafi is later. In Morocco, Hanafi moves the Ministry's Asr accordingly.
     let end = y + b.card(rx, y, rw, &[52.0]);
-    b.seg(R::new(rx, y, rw, 52.0), i18n::t(b.lang, K::AsrSchool), &[
-        (i18n::t(b.lang, K::AsrStandard).to_string(), Act::Asr(false), !loc.asr_hanafi),
-        (i18n::t(b.lang, K::AsrHanafi).to_string(), Act::Asr(true), loc.asr_hanafi),
-    ]);
-    y = end + 26.0;
+    let chosen = a.s.madhab();
+    let schools: Vec<(String, Act, bool)> = Madhab::ALL.iter().map(|&m| {
+        let k = match m { Madhab::Maliki => K::AsrMaliki, Madhab::Shafii => K::AsrShafii, Madhab::Hanbali => K::AsrHanbali, Madhab::Hanafi => K::AsrHanafi };
+        (i18n::t(b.lang, k).to_string(), Act::Madhab(m), m == chosen)
+    }).collect();
+    b.seg(R::new(rx, y, rw, 52.0), i18n::t(b.lang, K::AsrSchool), &schools);
+    y = end + 8.0;
+    let note = i18n::t(b.lang, K::AsrNote);
+    let note_ts = Ts::new(12.0).wrap();
+    let note_h = crate::gfx::measure_h(note, b.style_for(note, note_ts), rw - 2.0 * PAD).max(18.0) + 4.0;
+    b.txt(note, R::new(rx + PAD, y, rw - 2.0 * PAD, note_h), note_ts, b.p.muted);
+    y += note_h + 22.0;
     b.section(rx, y, rw, i18n::t(b.lang, K::Offsets));
     y += 24.0;
     let _ = b.card(rx, y, rw, &[46.0; 6]);

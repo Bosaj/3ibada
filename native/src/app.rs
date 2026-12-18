@@ -64,7 +64,7 @@ pub enum Act {
     Reminder(i32),
     Alert(usize),
     Method(Method),
-    Asr(bool),
+    Madhab(Madhab),
     Offset(usize, i32),
     City(usize),
     World(usize),

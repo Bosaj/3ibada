@@ -21,6 +21,16 @@ impl Prayer {
     pub fn idx(self) -> usize { self as usize }
 }
 
+/// The four Sunni schools. Maliki, Shafi'i and Hanbali start Asr when a shadow equals the
+/// object's length; Hanafi waits until it is twice as long.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Madhab { Maliki, Shafii, Hanbali, Hanafi }
+
+impl Madhab {
+    pub const ALL: [Madhab; 4] = [Madhab::Maliki, Madhab::Shafii, Madhab::Hanbali, Madhab::Hanafi];
+    pub fn hanafi_asr(self) -> bool { self == Madhab::Hanafi }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Method {
     Karachi, Isna, MuslimWorldLeague, UmmAlQura, Egyptian, GulfRegion, Kuwait, Qatar,
@@ -249,6 +259,8 @@ pub struct Settings {
     pub sound: Sound,
     /// A different sound for the Fajr adhan; None plays `sound` as for the other prayers.
     pub fajr_sound: Option<Sound>,
+    /// The user's school for Asr. None (older settings) follows `location.asr_hanafi`.
+    pub madhab: Option<Madhab>,
     pub custom_sound: Option<String>,
     pub reminder_min: u32,
     pub alerts: [bool; PRAYERS],
@@ -277,6 +289,16 @@ impl Settings {
     pub fn adhan_sound(&self, fajr: bool) -> Sound {
         if fajr { self.fajr_sound.unwrap_or(self.sound) } else { self.sound }
     }
+
+    /// The chosen school, for display. Older settings only stored "Hanafi or not".
+    pub fn madhab(&self) -> Madhab {
+        self.madhab.unwrap_or(if self.location.asr_hanafi { Madhab::Hanafi } else { Madhab::Maliki })
+    }
+
+    pub fn set_madhab(&mut self, m: Madhab) {
+        self.madhab = Some(m);
+        self.location.asr_hanafi = m.hanafi_asr();
+    }
 }
 
 impl Default for Settings {
@@ -285,7 +307,7 @@ impl Default for Settings {
             location: Location::default(), lang: Lang::En, theme: Theme::System, hour24: true,
             pill_enabled: true, pill_offset: 8, pill_place: PillPlace::Auto, pill_show: pill_part::DEFAULT,
             widget_enabled: false, widget_x: None, widget_y: None,
-            widget_opacity: 96, widget_locked: false, widget_show: widget_part::DEFAULT, widget_size: WidgetSize::Medium, autostart: false, sound: Sound::Melodic, fajr_sound: None,
+            widget_opacity: 96, widget_locked: false, widget_show: widget_part::DEFAULT, widget_size: WidgetSize::Medium, autostart: false, sound: Sound::Melodic, fajr_sound: None, madhab: None,
             custom_sound: None, reminder_min: 15, alerts: [true, false, true, true, true, true],
             lock_enabled: false, lock_place: LockPlace::Right,
             ramadan_mode: true, imsak_min: 10, suhoor_min: 45, friday_reminders: true,

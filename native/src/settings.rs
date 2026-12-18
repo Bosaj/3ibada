@@ -13,7 +13,10 @@ fn path() -> PathBuf { data_dir().join("settings.json") }
 
 pub fn load() -> Settings {
     // Tolerate a UTF-8 BOM: Windows editors and PowerShell 5 add one when saving.
-    std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or_default()
+    let mut s: Settings = std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or_default();
+    // The school is the user's choice and wins over whatever the saved place says.
+    if let Some(m) = s.madhab { s.location.asr_hanafi = m.hanafi_asr(); }
+    s
 }
 
 pub fn save(s: &Settings) {
