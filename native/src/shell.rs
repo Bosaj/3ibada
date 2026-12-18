@@ -429,6 +429,7 @@ pub fn rearm() {
 }
 
 fn tick() {
+    let day_before = with(|a| a.now.date);
     let alerts = with(|a| {
         if a.paused { return Vec::new(); }
         let prev = a.last_minute;
@@ -451,6 +452,9 @@ fn tick() {
     layout_pill();
     redraw_all();
     for al in alerts { alert(al); }
+    // A new day: fetch next month ahead of time and pick up any new moon sighting,
+    // even when the app runs for weeks without the Studio being opened.
+    if with(|a| a.now.date) != day_before { start_fetch(); }
     rearm();
 }
 
@@ -475,13 +479,16 @@ pub fn start_fetch() {
     let job = with(|a| {
         if a.fetching { return None; }
         let months = a.months_to_fetch();
-        if months.is_empty() { return None; }
+        // In Morocco the Hijri date follows moon-sighting announcements, so check them too.
+        let hijri = a.s.location.morocco && a.store.hijri_stale();
+        if months.is_empty() && !hijri { return None; }
         a.fetching = true;
-        Some((a.s.location.clone(), months, a.store.dir().to_path_buf()))
+        Some((a.s.location.clone(), months, hijri, a.store.dir().to_path_buf()))
     }).flatten();
-    let Some((loc, months, dir)) = job else { return };
+    let Some((loc, months, hijri, dir)) = job else { return };
     let core = hw().core.0 as isize;
     std::thread::spawn(move || {
+        if hijri { let _ = schedule::refresh_hijri(&dir, &win::http_get); }
         let out: Vec<_> = months.into_iter().map(|(y, m)| (y, m, schedule::fetch_month(&dir, &loc, y, m, &win::http_get))).collect();
         let boxed = Box::new((loc, out));
         unsafe { let _ = PostMessageW(Some(HWND(core as *mut _)), WM_FETCHED, WPARAM(0), LPARAM(Box::into_raw(boxed) as isize)); }
@@ -495,8 +502,11 @@ fn on_fetched(lparam: isize) {
     let (any_missing, changed) = with(|a| {
         a.fetching = false;
         let mut missing = false;
+        a.store.reload_hijri();
         for (y, m, days) in months {
-            if days.is_empty() { missing = true; } else { a.store.insert(&loc, y, m, days); }
+            // Stopgap times for Morocco count as missing: Habous is asked again later.
+            if days.is_empty() || !schedule::official(&loc, &days) { missing = true; }
+            if !days.is_empty() { a.store.insert(&loc, y, m, days); }
         }
         let same = a.s.location.morocco == loc.morocco && a.s.location.code == loc.code && (a.s.location.lat - loc.lat).abs() < 1e-6 && a.s.location.method == loc.method && a.s.location.asr_hanafi == loc.asr_hanafi;
         a.reload_schedule();

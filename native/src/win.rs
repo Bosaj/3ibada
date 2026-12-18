@@ -288,7 +288,9 @@ pub fn http_bytes(url: &str) -> Option<Vec<u8>> {
                 let secure = comps.nScheme == WINHTTP_INTERNET_SCHEME_HTTPS;
                 let req = WinHttpOpenRequest(conn, w!("GET"), PCWSTR(path.as_ptr()), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), if secure { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) });
                 if !req.is_null() {
-                    let ok = WinHttpSendRequest(req, None, None, 0, 0, 0).is_ok() && WinHttpReceiveResponse(req, std::ptr::null_mut()).is_ok();
+                    // habous.gov.ma answers 403 to a request without an Accept header.
+                    let headers = wide("Accept: */*\r\n");
+                    let ok = WinHttpSendRequest(req, Some(&headers[..headers.len() - 1]), None, 0, 0, 0).is_ok() && WinHttpReceiveResponse(req, std::ptr::null_mut()).is_ok();
                     if ok {
                         let mut status = 0u32;
                         let mut size = 4u32;
