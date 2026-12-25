@@ -90,7 +90,7 @@ impl<'a, 'b> B<'a, 'b> {
     }
 
     fn button_auto(&mut self, x_right: f32, y: f32, label: &str, act: Act, primary: bool) -> f32 {
-        let w = (measure(label, Ts::new(13.0).medium()) + 32.0).max(40.0);
+        let w = (measure(label, self.style_for(label, Ts::new(13.0).medium())) + 32.0).max(40.0);
         self.button(R::new(x_right - w, y - 3.0, w, 36.0), label, act, primary);
         x_right - w - 8.0
     }
@@ -365,7 +365,9 @@ fn today(b: &mut B, a: &App, w: f32, h: f32) {
     // Two cards: next event, then Ramadan or a Qibla glance.
     let cy = ty + th + 18.0;
     let cw = (w - 64.0 - gap) / 2.0;
-    let ch = (h - cy - 52.0).clamp(64.0, 96.0);
+    // While the shortcut offer is pending, the cards make room for it below them.
+    let offer = !a.s.shortcut_offer_done && !crate::package::is_packaged();
+    let ch = (h - cy - 52.0 - if offer { 60.0 } else { 0.0 }).clamp(64.0, 96.0);
     let card = |x: f32| { let r = R::new(x, cy, cw, ch); c.round_fill(r, CARD_R, b.p.panel); c.round_stroke(r, CARD_R, b.p.rule, 1.0); r };
     let r1 = card(32.0);
     if let Some((e, n)) = crate::events::next_event(&a.today) {
@@ -395,6 +397,18 @@ fn today(b: &mut B, a: &App, w: f32, h: f32) {
         c.text(&format!("{} km", group(q.distance_km as i64)), R::new(r2.x + r2.w * 0.55, r2.y + 32.0, r2.w * 0.45 - 16.0, 40.0), Ts::new(14.0).display().right(), b.p.muted);
         let hit = b.hit(r2, Act::Tab(Tab::Qibla));
         if hit { c.round_stroke(r2, CARD_R, b.p.accent, 1.5); }
+    }
+
+    // One-time offer for the portable exe, which has no installer: add it to Start and the desktop.
+    let oy = cy + ch + 12.0;
+    if offer && oy + 48.0 <= h - 40.0 {
+        let r = R::new(32.0, oy, w - 64.0, 48.0);
+        c.round_fill(r, CARD_R, mix(b.p.panel, b.p.accent, 0.10));
+        c.round_stroke(r, CARD_R, mix(b.p.rule, b.p.accent, 0.5), 1.0);
+        let mut bx = r.right() - 10.0;
+        bx = b.button_auto(bx, r.y + 9.0, i18n::t(b.lang, K::NotNow), Act::ShortcutOffer(false), false);
+        bx = b.button_auto(bx, r.y + 9.0, i18n::t(b.lang, K::AddShortcuts), Act::ShortcutOffer(true), true);
+        b.txt(i18n::t(b.lang, K::ShortcutOffer), R::new(r.x + 18.0, r.y, (bx - r.x - 24.0).max(40.0), r.h), Ts::new(14.0).medium(), b.p.ink);
     }
 
     let src = if a.fetching { i18n::t(b.lang, K::Syncing).to_string() } else { i18n::source(b.lang, a.today.source).to_string() };
@@ -1171,8 +1185,17 @@ fn settings(b: &mut B, a: &mut App, w: f32, h: f32) {
     y = end + gap;
 
     b.section(x, y, colw, i18n::t(lg, K::Startup)); y += 24.0;
-    let end = y + b.card(x, y, colw, &[rh]);
+    // The MSIX package gets its Start menu entry from Windows; only the portable exe needs these.
+    let portable = !crate::package::is_packaged();
+    let rows = [rh; 3];
+    let end = y + b.card(x, y, colw, &rows[..if portable { 3 } else { 1 }]);
     b.toggle(R::new(x, y, colw, rh), i18n::t(lg, K::Autostart), s.autostart, Act::Autostart);
+    if portable {
+        use crate::shortcut::Place;
+        let sc = a.ui.shortcuts;
+        b.toggle(R::new(x, y + rh, colw, rh), i18n::t(lg, K::StartMenuShortcut), sc[0], Act::Shortcut(Place::StartMenu));
+        b.toggle(R::new(x, y + 2.0 * rh, colw, rh), i18n::t(lg, K::DesktopShortcut), sc[1], Act::Shortcut(Place::Desktop));
+    }
     y = end + 28.0;
 
     a.ui.content_h[0] = y - top;

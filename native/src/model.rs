@@ -261,6 +261,8 @@ pub struct Settings {
     pub fajr_sound: Option<Sound>,
     /// The user's school for Asr. None (older settings) follows `location.asr_hanafi`.
     pub madhab: Option<Madhab>,
+    /// The one-time offer to add Start menu and desktop shortcuts was answered.
+    pub shortcut_offer_done: bool,
     pub custom_sound: Option<String>,
     pub reminder_min: u32,
     pub alerts: [bool; PRAYERS],
@@ -307,7 +309,7 @@ impl Default for Settings {
             location: Location::default(), lang: Lang::En, theme: Theme::System, hour24: true,
             pill_enabled: true, pill_offset: 8, pill_place: PillPlace::Auto, pill_show: pill_part::DEFAULT,
             widget_enabled: false, widget_x: None, widget_y: None,
-            widget_opacity: 96, widget_locked: false, widget_show: widget_part::DEFAULT, widget_size: WidgetSize::Medium, autostart: false, sound: Sound::Melodic, fajr_sound: None, madhab: None,
+            widget_opacity: 96, widget_locked: false, widget_show: widget_part::DEFAULT, widget_size: WidgetSize::Medium, autostart: false, sound: Sound::Melodic, fajr_sound: None, madhab: None, shortcut_offer_done: false,
             custom_sound: None, reminder_min: 15, alerts: [true, false, true, true, true, true],
             lock_enabled: false, lock_place: LockPlace::Right,
             ramadan_mode: true, imsak_min: 10, suhoor_min: 45, friday_reminders: true,

@@ -57,6 +57,10 @@ pub enum Act {
     WidgetLock,
     Opacity(i32),
     Autostart,
+    /// Turn the Start menu or desktop shortcut on or off.
+    Shortcut(crate::shortcut::Place),
+    /// The one-time offer on Today: true adds both shortcuts, false dismisses it.
+    ShortcutOffer(bool),
     SoundMode(Sound),
     FajrSound(Option<Sound>),
     TestSound,
@@ -129,6 +133,8 @@ pub struct Ui {
     pub tasbih_seq: bool,
     /// Hadith being read; None follows the hadith of the day.
     pub hadith: Option<usize>,
+    /// Whether the Start menu and desktop shortcuts exist; checked when the Studio opens.
+    pub shortcuts: [bool; 2],
 }
 
 /// `sound`: a sound is playing for this banner, so it shows a mute button.
@@ -184,7 +190,7 @@ pub fn init(first_run: bool) {
         last_minute: now.abs() / 60,
         ui: Ui {
             tab: Tab::Today, hits: Vec::new(), hover: None, scroll: [0.0; 3], content_h: [0.0; 3], query: String::new(),
-            results: (0..crate::cities::CITIES.len()).collect(), online: Vec::new(), month, status: String::new(), edit: HWND::default(), picker: None, font_list: Vec::new(), picker_scroll: 0.0, tasbih: 0, tasbih_seq: true, hadith: None,
+            results: (0..crate::cities::CITIES.len()).collect(), online: Vec::new(), month, status: String::new(), edit: HWND::default(), picker: None, font_list: Vec::new(), picker_scroll: 0.0, tasbih: 0, tasbih_seq: true, hadith: None, shortcuts: [false; 2],
         },
         pc_offset, first_run, last_lock: None, log: crate::log::Log::load(),
     };

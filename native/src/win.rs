@@ -104,6 +104,22 @@ pub fn set_autostart(on: bool) {
     }
 }
 
+/// When the exe was moved after "Start with Windows" was turned on, the Run entry points
+/// at a file that is gone: point it at the running exe. A live entry is left alone.
+pub fn repair_autostart() {
+    if crate::package::is_packaged() { return; }
+    unsafe {
+        let mut buf = [0u16; 1024];
+        let mut size = (buf.len() * 2) as u32;
+        let r = RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), w!("3ibada"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size));
+        if r.is_err() { return; }
+        let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let cmd = String::from_utf16_lossy(&buf[..n]);
+        let target = cmd.trim().trim_start_matches('"').split('"').next().unwrap_or("").to_string();
+        if !target.is_empty() && !std::path::Path::new(&target).exists() { set_autostart(true); }
+    }
+}
+
 // ---- memory -----------------------------------------------------------------------------
 
 /// Hand unused pages back to the OS; keeps the resident footprint small while idle.

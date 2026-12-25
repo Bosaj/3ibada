@@ -354,6 +354,7 @@ pub fn show_studio(tab: Option<Tab>) {
     }
     if let Some(t) = tab { with(|a| a.ui.tab = t); }
     with(|a| a.studio_visible = true);
+    check_shortcuts();
     sync_edit();
     unsafe {
         let _ = ShowWindow(h.studio, SW_SHOW);
@@ -469,6 +470,13 @@ fn alert(al: crate::events::Alert) {
         sound::play(mode, custom.as_deref());
         if !sound::ready(mode) { ensure_sound(mode); }
     }
+}
+
+/// Look on disk for the Start menu and desktop shortcuts, for the Settings switches.
+fn check_shortcuts() {
+    use crate::shortcut::{exists, Place};
+    let found = [exists(Place::StartMenu), exists(Place::Desktop)];
+    with(|a| a.ui.shortcuts = found);
 }
 
 // ---- network ----------------------------------------------------------------------------
@@ -669,7 +677,7 @@ fn step(v: i32, d: i32, lo: i32, hi: i32) -> i32 { (v + d).clamp(lo, hi) }
 
 pub fn apply(act: Act) {
     #[derive(Default)]
-    struct Fx { sound: bool, banner_close: bool, fonts: bool, pics_all: bool, pics_one: bool, load_font: bool, open_fonts: Option<Picker>, hotkey: bool, lock_apply: bool, lock_restore: bool, layout: bool, reload: bool, tab: bool, test: bool, choose: bool, export: bool, online: Option<String>, autostart: Option<bool>, theme: bool, rearm: bool }
+    struct Fx { sound: bool, banner_close: bool, fonts: bool, pics_all: bool, pics_one: bool, load_font: bool, open_fonts: Option<Picker>, hotkey: bool, lock_apply: bool, lock_restore: bool, layout: bool, reload: bool, tab: bool, test: bool, choose: bool, export: bool, online: Option<String>, autostart: Option<bool>, theme: bool, rearm: bool, shortcuts: Vec<(crate::shortcut::Place, bool)> }
     let mut fx = Fx::default();
     with(|a| {
         match act {
@@ -710,6 +718,15 @@ pub fn apply(act: Act) {
             Act::WidgetLock => a.s.widget_locked = !a.s.widget_locked,
             Act::Opacity(d) => { a.s.widget_opacity = step(a.s.widget_opacity as i32, d, 40, 100) as u8; fx.layout = true; }
             Act::Autostart => { a.s.autostart = !a.s.autostart; fx.autostart = Some(a.s.autostart); }
+            Act::Shortcut(p) => {
+                let i = p as usize;
+                fx.shortcuts.push((p, !a.ui.shortcuts[i]));
+                a.s.shortcut_offer_done = true;
+            }
+            Act::ShortcutOffer(yes) => {
+                a.s.shortcut_offer_done = true;
+                if yes { fx.shortcuts = vec![(crate::shortcut::Place::StartMenu, true), (crate::shortcut::Place::Desktop, true)]; }
+            }
             Act::SoundMode(m) => { a.s.sound = m; fx.sound = true; if a.ui.picker == Some(Picker::Sound) && m != Sound::Custom { a.ui.picker = None; } if m == Sound::Custom && a.s.custom_sound.is_none() { fx.choose = true; } }
             Act::FajrSound(m) => { a.s.fajr_sound = m; fx.sound = true; if m != Some(Sound::Custom) { a.ui.picker = None; } if m == Some(Sound::Custom) && a.s.custom_sound.is_none() { fx.choose = true; } }
             Act::TestSound => fx.test = true,
@@ -781,6 +798,10 @@ pub fn apply(act: Act) {
     });
     if fx.theme { refresh_theme(); }
     if let Some(on) = fx.autostart { win::set_autostart(on); }
+    if !fx.shortcuts.is_empty() {
+        for (p, on) in fx.shortcuts { if on { crate::shortcut::create(p); } else { crate::shortcut::remove(p); } }
+        check_shortcuts();
+    }
     if fx.test { test_sound(); }
     if fx.sound { sound::stop(); ensure_all_sounds(); }
     if fx.banner_close { hide_banner(); sound::stop(); }
@@ -1241,6 +1262,10 @@ pub fn run(background: bool, first_run: bool) {
     start_fetch();
     sound::prune();
     ensure_all_sounds();
+    // The portable exe may have been moved since the last run: follow it.
+    if !crate::package::is_packaged() {
+        std::thread::spawn(|| { crate::shortcut::repair(); win::repair_autostart(); });
+    }
     let tab_arg = std::env::args().find_map(|a| a.strip_prefix("--tab=").map(str::to_string)).and_then(|t| match t.as_str() {
         "today" => Some(Tab::Today), "practice" => Some(Tab::Practice), "hadith" => Some(Tab::Hadith), "month" => Some(Tab::Month), "qibla" => Some(Tab::Qibla), "place" => Some(Tab::Place), "settings" => Some(Tab::Settings), _ => None,
     });

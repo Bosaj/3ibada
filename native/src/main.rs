@@ -25,6 +25,7 @@ mod qibla;
 mod schedule;
 mod settings;
 mod shell;
+mod shortcut;
 mod sound;
 mod studio;
 mod time;
